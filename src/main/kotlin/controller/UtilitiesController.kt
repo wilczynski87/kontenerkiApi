@@ -37,6 +37,18 @@ fun Route.utilitiesController(
                     call.respond(HttpStatusCode.InternalServerError, mapOf("error" to (e.message ?: "Unknown error")))
                 }
             }
+            get("/forClient/{clientId}") {
+                try {
+                    val clientId = call.parameters["clientId"]?.toLongOrNull()
+                        ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Brak id kontrahenta"))
+                    clientService.findClientById(clientId)
+                        ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "Nie znaleziono kontrahenta"))
+                    call.respond(utilitiesService.getSubmetersForClient(clientId))
+                } catch (e: Exception) {
+                    logger.error("Błąd przy pobieraniu podliczników kontrahenta", e)
+                    call.respond(HttpStatusCode.InternalServerError, mapOf("error" to (e.message ?: "Unknown error")))
+                }
+            }
             get("/{id}") {
                 try {
                     val submeterId = call.parameters["id"]?.toLongOrNull()
@@ -160,24 +172,31 @@ fun Route.utilitiesController(
                 try {
                     val readingDto: ReadingDto = call.receive()
                     val reading = readingDto.toReading()
-                    // Validation
-                    val clientId: Long = call.parameters["clientId"]?.toLongOrNull() ?: throw NullPointerException("No client Id")
-                    clientService.findClientById(clientId) ?: throw NullPointerException("No client found in database: $clientId")
-                    val submeterId: Long = reading.submeterId ?: throw NullPointerException("No submeter Id")
-                    utilitiesService.getSubmeter(submeterId) ?: throw NullPointerException("No submeter found in database: $submeterId")
-
-                    // TODO
-                    //  - czy kolejny odczyt nie będzie błędny
-                    //      - np mniejsza wartość niż poprzedni odczyt
-                    // - czy rodzaj mediów w odczycie i liczniku sie zgadzają
-                    // - czy data się zgadza
+                    val clientId: Long = call.parameters["clientId"]?.toLongOrNull()
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Brak id kontrahenta"))
+                    clientService.findClientById(clientId)
+                        ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Nie znaleziono kontrahenta"))
+                    val submeterId: Long = reading.submeterId
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Brak id podlicznika"))
+                    val submeter = utilitiesService.getSubmeter(submeterId)
+                        ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "Nie znaleziono podlicznika"))
+                    if (submeter.clientId != clientId) {
+                        return@post call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Podlicznik nie należy do tego kontrahenta"),
+                        )
+                    }
 
                     val result: Position = utilitiesService.createPosition(reading)
-                        ?: return@post call.respond(HttpStatusCode.InternalServerError, "Nie można zapisać odczytu")
+                        ?: return@post call.respond(HttpStatusCode.InternalServerError, "Nie można utworzyć pozycji")
 
                     call.respond(HttpStatusCode.Created, result)
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to (e.message ?: "Nieprawidłowy odczyt")))
+                } catch (e: NumberFormatException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to (e.message ?: "Nieprawidłowy odczyt")))
                 } catch (e: Exception) {
-                    logger.error("Błąd przy tworzeniu odczytu", e)
+                    logger.error("Błąd przy tworzeniu pozycji z odczytu", e)
                     call.respond(HttpStatusCode.InternalServerError, mapOf("error" to (e.message ?: "Unknown error")))
                 }
             }

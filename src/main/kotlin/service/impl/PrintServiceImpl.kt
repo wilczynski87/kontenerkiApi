@@ -59,7 +59,18 @@ class PrintServiceImpl(
     }
 
     override suspend fun sendUtilitiesInvoice(invoice: Invoice) {
-        TODO("Not yet implemented")
+        try {
+            val json: String = Json.encodeToString(invoice)
+            val response = client.post(emailContainerAddress) {
+                contentType(ContentType.Application.Json)
+                setBody(json)
+            }
+            if (!response.status.isSuccess()) {
+                logger.error("sendUtilitiesInvoice failed with status ${response.status}: ${response.bodyAsText()}")
+            }
+        } catch (e: Exception) {
+            logger.error("sendUtilitiesInvoice EXCEPTION, invoiceNumber: ${invoice.invoiceNumber}", e)
+        }
     }
 
     override suspend fun sendPeriodicBill(invoice: Invoice) {

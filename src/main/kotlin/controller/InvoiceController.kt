@@ -3,6 +3,7 @@ package com.kontenery.controller
 import com.kontenery.data.Client
 import com.kontenery.data.dto.PeriodicAutoSendSettings
 import com.kontenery.data.invoice.Invoice
+import com.kontenery.data.utils.InvoiceType
 import com.kontenery.data.utils.endOfCurrentMonth
 import com.kontenery.data.utils.errors.ErrorMessage
 import com.kontenery.data.utils.errors.InvoiceErrorMessage
@@ -221,6 +222,13 @@ fun Route.invoiceRoutes(
                     )
                 }
 
+                if (invoice.type == InvoiceType.UTILITIES.name && invoice.products.isEmpty()) {
+                    return@post call.respond(
+                        HttpStatusCode.BadRequest,
+                        ApiErrorResponse("Faktura za media nie ma pozycji"),
+                    )
+                }
+
                 val updatedInvoice: Invoice = invoice.copy(
                     customer = invoice.customer?.copy(
                         client = client
@@ -241,7 +249,11 @@ fun Route.invoiceRoutes(
                 if(savedInvoice.invoiceNumber.isNullOrBlank()) throw NullPointerException("Brak invoice number")
                 val isInvoiceInKsef = ksefService.isInvoiceRegisteredInKsef(savedInvoice.invoiceNumber)
                 println("isInvoiceInKsef: $isInvoiceInKsef")
-                printService.sendPeriodicInvoice(savedInvoice)
+                if (savedInvoice.type == InvoiceType.UTILITIES.name) {
+                    printService.sendUtilitiesInvoice(savedInvoice)
+                } else {
+                    printService.sendPeriodicInvoice(savedInvoice)
+                }
 
                 // Respond to front
                 call.respond(savedInvoice)

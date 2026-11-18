@@ -16,6 +16,10 @@ class UtilitiesServiceImpl(
         return utilitiesRepo.getAllSubmeters()
     }
 
+    override suspend fun getSubmetersForClient(clientId: Long): List<Submeter> {
+        return utilitiesRepo.getAllSubmetersForClient(clientId)
+    }
+
     override suspend fun getSubmeter(id: Long): Submeter? {
         return utilitiesRepo.getSubmeter(id)
     }
@@ -66,51 +70,61 @@ class UtilitiesServiceImpl(
     }
 
     override suspend fun createPosition(newReading: Reading): Position {
-        return try {
-            if(newReading.submeterId == null) throw NullPointerException("No submeter Id $newReading")
+        val submeterId = newReading.submeterId
+            ?: throw IllegalArgumentException("Brak id podlicznika")
+        val submeter = utilitiesRepo.getSubmeter(submeterId)
+            ?: throw IllegalArgumentException("Nie znaleziono podlicznika $submeterId")
 
-            val submeter: Submeter = utilitiesRepo.getSubmeter(newReading.submeterId) ?: throw NullPointerException("No submeter found $newReading")
-            val lastReading: Reading? = submeter.readings
-                .filter { it.date != null }
-                .maxByOrNull { it.date!! }
-
-            val quantity: String = calculateReading(newReading.reading,lastReading?.reading)
-
-            val unitPrice = newReading.currentUnitPriceNet?.toDouble().toString()
-            val vatRate = if(newReading.utilityType == UtilityType.ELECTRICITY) "23" else "8"
-
-            val price = calculatePrice(quantity, unitPrice)
-            val vatAmount: String = calculateVatAmount(price, vatRate)
-            val priceWithVat: String = priceWithVat(price, vatAmount)
-            println("position: ${Position(
-                newReading.utilityType?.name,
-                unitPrice,
-                quantity,
-                price,
-                vatRate,
-                vatAmount,
-                priceWithVat
-            )}")
-
-            Position(
-                newReading.utilityType?.name,
-                unitPrice,
-                quantity,
-                price,
-                vatRate,
-                vatAmount,
-                priceWithVat
-            )
-        } catch (e: Exception) {
-            throw NumberFormatException("could not create position ${e.message}, reading: $newReading")
+        val utilityType = newReading.utilityType ?: submeter.utilityType
+            ?: throw IllegalArgumentException("Brak rodzaju mediów")
+        if (submeter.utilityType != null && utilityType != submeter.utilityType) {
+            throw IllegalArgumentException("Rodzaj mediów odczytu nie zgadza się z podlicznikiem")
         }
+
+        val value = newReading.reading
+            ?: throw IllegalArgumentException("Brak wartości odczytu")
+        if (value < BigDecimal.ZERO) {
+            throw IllegalArgumentException("Odczyt nie może być ujemny")
+        }
+
+        val previous = submeter.readings
+            .filter { it.date != null && it.reading != null }
+            .maxByOrNull { it.date!! }
+            ?.reading
+            ?: BigDecimal.ZERO
+        if (value < previous) {
+            throw IllegalArgumentException("Nowy odczyt jest mniejszy niż poprzedni ($previous)")
+        }
+
+        val quantity = value.subtract(previous)
+        if (quantity.compareTo(BigDecimal.ZERO) == 0) {
+            throw IllegalArgumentException("Zużycie wynosi 0")
+        }
+
+        val unitPrice = newReading.currentUnitPriceNet
+            ?: throw IllegalArgumentException("Brak stawki netto")
+        if (unitPrice <= BigDecimal.ZERO) {
+            throw IllegalArgumentException("Stawka netto musi być większa od zera")
+        }
+
+        val vatRate = if (utilityType == UtilityType.ELECTRICITY) "23" else "8"
+        val quantityText = quantity.stripTrailingZeros().toPlainString()
+        val unitPriceText = unitPrice.stripTrailingZeros().toPlainString()
+        val price = calculatePrice(quantityText, unitPriceText)
+        val vatAmount = calculateVatAmount(price, vatRate)
+        val priceWithVat = priceWithVat(price, vatAmount)
+
+        return Position(
+            productName = utilityType.polishName,
+            unitPrice = unitPriceText,
+            quantity = quantityText,
+            price = price,
+            vatRate = vatRate,
+            vatAmount = vatAmount,
+            priceWithVat = priceWithVat,
+        )
     }
 
-    private fun calculateReading(newReading: BigDecimal?, oldReading: BigDecimal?): String {
-        val newReading: BigDecimal = newReading ?: throw NullPointerException("No reading value found")
-        val oldReading: BigDecimal = oldReading ?: BigDecimal.ZERO
-        return (newReading - oldReading).toString()
-    }
     private fun calculatePrice(amount: String?, unitPrice: String?): String {
         val amount: BigDecimal = amount?.toBigDecimalOrNull() ?: throw NullPointerException("No amount found")
         val unitPrice: BigDecimal = unitPrice?.toBigDecimalOrNull() ?: throw NullPointerException("No unitPrice found")

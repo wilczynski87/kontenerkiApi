@@ -7,6 +7,7 @@ import com.kontenery.data.invoice.Position
 interface UtilitiesService {
 
     suspend fun getSubmeters(): List<Submeter>
+    suspend fun getSubmetersForClient(clientId: Long): List<Submeter>
     suspend fun getSubmeter(id: Long): Submeter?
     suspend fun postSubmeter(submeter: Submeter): Submeter?
     suspend fun updateSubmeter(id: Long, submeter: Submeter): Submeter?
