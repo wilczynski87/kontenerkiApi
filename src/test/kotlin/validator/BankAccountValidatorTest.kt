@@ -119,4 +119,59 @@ class BankAccountValidatorTest {
         assertEquals("Bank account 25114010100000536605001001 is blocked and cannot be assigned to a client", result.message)
         coVerify(exactly = 0) { bankAccountService.findBankAccountByAccountNumber(any()) }
     }
+
+    @Test
+    fun `should allow assigning a client to an ignored account`() = runTest {
+        val existing = ClientBankAccount(
+            id = 9L,
+            bankAccount = "PL61105010701000009081619455",
+            ignored = true,
+        )
+        coEvery { bankAccountService.findBankAccountByAccountNumber("PL61105010701000009081619455") } returns existing
+
+        val result = validator.validate(
+            ClientBankAccount(
+                bankAccount = "PL61105010701000009081619455",
+                client = com.kontenery.data.Client(id = 4L),
+            )
+        )
+
+        assertNull(result)
+    }
+
+    @Test
+    fun `should reject ignore when account is already assigned to a client`() = runTest {
+        val existing = ClientBankAccount(
+            id = 9L,
+            bankAccount = "PL61105010701000009081619455",
+            client = com.kontenery.data.Client(id = 4L),
+        )
+        coEvery { bankAccountService.findBankAccountByAccountNumber("PL61105010701000009081619455") } returns existing
+
+        val result = validator.validate(
+            ClientBankAccount(bankAccount = "PL61105010701000009081619455", ignored = true)
+        )
+
+        assertNotNull(result)
+        assertEquals(ValidationErrorType.DUPLICATED.name, result!!.title)
+        assertEquals(
+            "Bank account PL61105010701000009081619455 is assigned to a client and cannot be ignored",
+            result.message,
+        )
+    }
+
+    @Test
+    fun `should reject ignored account that also has a client`() = runTest {
+        val result = validator.validate(
+            ClientBankAccount(
+                bankAccount = "PL61105010701000009081619455",
+                client = com.kontenery.data.Client(id = 4L),
+                ignored = true,
+            )
+        )
+
+        assertNotNull(result)
+        assertEquals(ValidationErrorType.BLOCKED.name, result!!.title)
+        coVerify(exactly = 0) { bankAccountService.findBankAccountByAccountNumber(any()) }
+    }
 }

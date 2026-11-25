@@ -15,6 +15,10 @@ interface BankAccountService {
 
     suspend fun findBankAccountByAccountNumber(accountNumber: String): ClientBankAccount?
 
+    suspend fun isIgnored(accountNumber: String): Boolean
+
+    suspend fun listIgnored(): List<ClientBankAccount>
+
     suspend fun update(id: Long, updated: ClientBankAccount): ClientBankAccount?
 
     suspend fun delete(id: Long): Boolean

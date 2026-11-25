@@ -12,6 +12,13 @@ class BankAccountServiceImpl(private val repo: ClientBankAccountRepository): Ban
         val updatedBankAccount = dto.copy(
             bankAccount = dto.bankAccount?.let { BankAccount.normalize(it) }
         )
+        val existing = updatedBankAccount.bankAccount?.let { repo.findBankAccountByAccountNumber(it) }
+        if (existing?.ignored == true && !updatedBankAccount.ignored && updatedBankAccount.client?.id != null) {
+            return repo.update(
+                existing.id!!,
+                updatedBankAccount.copy(ignored = false, createdAt = existing.createdAt),
+            )
+        }
         return repo.save(updatedBankAccount)
     }
 
@@ -29,6 +36,15 @@ class BankAccountServiceImpl(private val repo: ClientBankAccountRepository): Ban
 
     override suspend fun findBankAccountByAccountNumber(accountNumber: String): ClientBankAccount? {
         return repo.findBankAccountByAccountNumber(accountNumber)
+    }
+
+    override suspend fun isIgnored(accountNumber: String): Boolean {
+        if (accountNumber.isBlank()) return false
+        return repo.findBankAccountByAccountNumber(accountNumber)?.ignored == true
+    }
+
+    override suspend fun listIgnored(): List<ClientBankAccount> {
+        return repo.listIgnored()
     }
 
     override suspend fun update(id: Long, updated: ClientBankAccount): ClientBankAccount? {

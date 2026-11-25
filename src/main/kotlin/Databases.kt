@@ -91,6 +91,7 @@ fun configureDatabases(apiConfig: ApiConfig) {
     ensureP24SchemaIfNeeded(apiConfig)
     ensureWorkerSchemaIfNeeded(apiConfig)
     ensurePaymentToAccountSchemaIfNeeded(apiConfig)
+    ensureBankAccountIgnoredSchemaIfNeeded(apiConfig)
     ensureAppSettingsSchemaIfNeeded(apiConfig)
 //    repairInvoiceForeignKeysIfNeeded(apiConfig)
 }

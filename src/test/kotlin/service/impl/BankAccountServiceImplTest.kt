@@ -27,6 +27,7 @@ class BankAccountServiceImplTest {
     @Test
     fun `save normalizes account number with PL prefix`() = runTest {
         val slot = slot<ClientBankAccount>()
+        coEvery { repo.findBankAccountByAccountNumber(any()) } returns null
         coEvery { repo.save(capture(slot)) } answers { slot.captured.copy(id = 1L) }
 
         service.save(
@@ -39,5 +40,30 @@ class BankAccountServiceImplTest {
 
         assertEquals("PL25114010100000536605001001", slot.captured.bankAccount)
         coVerify(exactly = 1) { repo.save(any()) }
+    }
+
+    @Test
+    fun `save assigns client on previously ignored account`() = runTest {
+        val existing = ClientBankAccount(
+            id = 7L,
+            bankAccount = "PL25114010100000536605001001",
+            ignored = true,
+            createdAt = LocalDate(2026, 1, 1),
+        )
+        coEvery { repo.findBankAccountByAccountNumber("PL25114010100000536605001001") } returns existing
+        val slot = slot<ClientBankAccount>()
+        coEvery { repo.update(7L, capture(slot)) } answers { slot.captured.copy(id = 7L) }
+
+        service.save(
+            ClientBankAccount(
+                bankAccount = "25114010100000536605001001",
+                client = Client(id = 3L),
+            )
+        )
+
+        assertEquals(false, slot.captured.ignored)
+        assertEquals(3L, slot.captured.client?.id)
+        assertEquals(LocalDate(2026, 1, 1), slot.captured.createdAt)
+        coVerify(exactly = 0) { repo.save(any()) }
     }
 }

@@ -6,6 +6,7 @@ import com.kontenery.data.PaymentDto
 import com.kontenery.data.payment.PaymentsRecogniseList
 import com.kontenery.data.utils.errors.PaymentError
 import com.kontenery.data.utils.errors.ValidationErrorType
+import com.kontenery.service.BankAccountService
 import com.kontenery.service.CSVService
 import com.kontenery.service.PaymentService
 import com.kontenery.validator.PaymentValidator
@@ -58,6 +59,7 @@ class CSVControllerAliorTest {
         paymentService: PaymentService,
         paymentValidator: PaymentValidator,
         payments: List<Payment>,
+        bankAccountService: BankAccountService = mockk(relaxed = true),
     ): PaymentsRecogniseList {
         coEvery { csvService.readCSVAlior(any()) } returns payments
         lateinit var result: PaymentsRecogniseList
@@ -65,7 +67,7 @@ class CSVControllerAliorTest {
             application {
                 install(ContentNegotiation) { json(json) }
                 routing {
-                    CSVController(csvService, paymentService, paymentValidator)
+                    CSVController(csvService, paymentService, paymentValidator, bankAccountService)
                 }
             }
             val httpClient = createClient { }
@@ -90,8 +92,33 @@ class CSVControllerAliorTest {
 
         assertEquals(1, result.unrecognizedPayments?.size)
         assertEquals("Nieznany przelew", result.unrecognizedPayments?.single()?.title)
+        assertTrue(result.ignoredPayments.isNullOrEmpty())
         assertTrue(result.oldPayments.isNullOrEmpty())
         assertTrue(result.newPayments.isNullOrEmpty())
+        coVerify(exactly = 0) { paymentService.createPayment(any()) }
+    }
+
+    @Test
+    fun `puts payments from ignored accounts into ignoredPayments`() = runTest {
+        val ignored = payment(fromClient = null, title = "Przelew wewnętrzny")
+        val csvService = mockk<CSVService>()
+        val paymentService = mockk<PaymentService>(relaxed = true)
+        val paymentValidator = mockk<PaymentValidator>()
+        val bankAccountService = mockk<BankAccountService>()
+        coEvery { paymentValidator.validatePaymentByParams(ignored) } returns true
+        coEvery { bankAccountService.isIgnored("72114020040000320278657853") } returns true
+
+        val result = postAlior(
+            csvService,
+            paymentService,
+            paymentValidator,
+            listOf(ignored),
+            bankAccountService,
+        )
+
+        assertEquals(1, result.ignoredPayments?.size)
+        assertEquals("Przelew wewnętrzny", result.ignoredPayments?.single()?.title)
+        assertTrue(result.unrecognizedPayments.isNullOrEmpty())
         coVerify(exactly = 0) { paymentService.createPayment(any()) }
     }
 
@@ -202,7 +229,7 @@ class CSVControllerAliorTest {
             application {
                 install(ContentNegotiation) { json(json) }
                 routing {
-                    CSVController(csvService, paymentService, paymentValidator)
+                    CSVController(csvService, paymentService, paymentValidator, mockk(relaxed = true))
                 }
             }
             val httpClient = createClient { }

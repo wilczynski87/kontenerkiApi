@@ -15,6 +15,8 @@ interface ClientBankAccountRepository {
 
     suspend fun findBankAccountByAccountNumber(accountNumber: String): ClientBankAccount?
 
+    suspend fun listIgnored(): List<ClientBankAccount>
+
     suspend fun update(id: Long, updated: ClientBankAccount): ClientBankAccount?
 
     suspend fun delete(id: Long): Boolean

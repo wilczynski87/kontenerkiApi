@@ -56,7 +56,7 @@ fun Application.configureRouting(
             contractRoutes(contractService, clientService, productService)
             invoiceRoutes(invoiceService, printService, clientService, ksefService, appSettingsService)
             paymentRoute(paymentService)
-            CSVController(csvService, paymentService, paymentValidator)
+            CSVController(csvService, paymentService, paymentValidator, bankAccountService)
             bankAccountController(bankAccountService, bankAccountValidator)
             listingRoute(listingService)
             utilitiesController(utilitiesService, clientService)

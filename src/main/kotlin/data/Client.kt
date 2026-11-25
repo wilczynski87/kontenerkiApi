@@ -109,6 +109,8 @@ data class ClientBankAccount(
     val client: Client? = null,
     @Serializable(with = LocalDateSerializer::class)
     val createdAt: LocalDate? = null,
+    /** Konto pomijane przy imporcie CSV (przelew wewnętrzny i podobne). Bez klienta. */
+    val ignored: Boolean = false,
 )
 
 @Serializable

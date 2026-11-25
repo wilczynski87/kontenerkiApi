@@ -25,6 +25,31 @@ class BankAccountValidator(
             )
         }
 
+        if (bankAccount.ignored) {
+            if (bankAccount.client?.id != null) {
+                return BankAccountError(
+                    title = ValidationErrorType.BLOCKED.name,
+                    message = "Ignored bank account cannot be linked to a client",
+                    bankAccount = accountNumber,
+                )
+            }
+            val existingIgnored = bankAccountService.findBankAccountByAccountNumber(accountNumber)
+            if (existingIgnored != null && existingIgnored.id != bankAccount.id) {
+                val message = if (existingIgnored.client?.id != null) {
+                    "Bank account $accountNumber is assigned to a client and cannot be ignored"
+                } else {
+                    "Bank account $accountNumber already exists"
+                }
+                return BankAccountError(
+                    title = ValidationErrorType.DUPLICATED.name,
+                    message = message,
+                    bankAccount = accountNumber,
+                    existingId = existingIgnored.id,
+                )
+            }
+            return null
+        }
+
         // Some bank accounts (e.g. cash-in / bank deposit clearing) are used by clients,
         // but are not real "client bank accounts" and must not be assignable.
         val variants = BankAccount.lookupVariants(accountNumber)
@@ -37,7 +62,10 @@ class BankAccountValidator(
         }
 
         val existing = bankAccountService.findBankAccountByAccountNumber(accountNumber)
-        if (existing != null) {
+        if (existing != null && existing.id != bankAccount.id) {
+            if (existing.ignored && bankAccount.client?.id != null) {
+                return null
+            }
             return BankAccountError(
                 title = ValidationErrorType.DUPLICATED.name,
                 message = "Bank account $accountNumber already exists",

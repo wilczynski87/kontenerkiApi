@@ -47,6 +47,7 @@ object ClientBankAccountTable : LongIdTable("client_bank_account") {
     val client = optReference("client_id", ClientTable)
     val bankAccount = text("bank_account").nullable()
     val createdAt = date("created_at").nullable()
+    val ignored = bool("ignored").default(false)
 }
 
 class ClientPersonalDataEntity(id: EntityID<Long>) : LongEntity(id) {
@@ -146,11 +147,13 @@ class ClientBankAccountEntity(id: EntityID<Long>) : LongEntity(id) {
     var client by ClientEntity optionalReferencedOn ClientBankAccountTable.client
     var bankAccount by ClientBankAccountTable.bankAccount
     var createdAt by ClientBankAccountTable.createdAt
+    var ignored by ClientBankAccountTable.ignored
 
     fun toDomain() = ClientBankAccount(
         id = id.value,
         client = client?.toClient(),
         bankAccount = bankAccount,
         createdAt = createdAt,
+        ignored = ignored,
     )
 }

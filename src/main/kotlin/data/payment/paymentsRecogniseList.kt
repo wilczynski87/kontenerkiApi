@@ -9,5 +9,6 @@ data class PaymentsRecogniseList(
     val newPayments: MutableList<PaymentDto>? = mutableListOf<PaymentDto>(),
     val oldPayments: MutableList<PaymentDto>? = mutableListOf(),
     val unrecognizedPayments: MutableList<PaymentDto>? = mutableListOf(),
+    val ignoredPayments: MutableList<PaymentDto>? = mutableListOf(),
     val errors: MutableList<PaymentError>? = mutableListOf(),
 )

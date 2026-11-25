@@ -1,6 +1,8 @@
 package com.kontenery.controller
 
 import com.kontenery.data.ClientBankAccount
+import com.kontenery.data.utils.errors.BankAccountError
+import com.kontenery.data.utils.errors.ValidationErrorType
 import com.kontenery.service.BankAccountService
 import com.kontenery.validator.BankAccountValidator
 import io.ktor.http.*
@@ -10,6 +12,84 @@ import io.ktor.server.routing.*
 
 fun Route.bankAccountController(bankAccountService: BankAccountService, bankAccountValidator: BankAccountValidator) {
     route("/bankAccount") {
+
+        get("ignored") {
+            try {
+                call.respond(bankAccountService.listIgnored())
+            } catch (e: Exception) {
+                println("Exception in /bankAccount/ignored: ${e.message}")
+                call.respondNullable(HttpStatusCode.ExpectationFailed, e.message)
+            }
+        }
+
+        post("ignore") {
+            try {
+                val bankAccount: ClientBankAccount = call.receive<ClientBankAccount>()
+                val accountNumber = bankAccount.bankAccount
+                if (!accountNumber.isNullOrBlank()) {
+                    val existing = bankAccountService.findBankAccountByAccountNumber(accountNumber)
+                    if (existing?.ignored == true) {
+                        call.respond(HttpStatusCode.OK, existing)
+                        return@post
+                    }
+                }
+
+                val request = bankAccount.copy(ignored = true, client = null)
+                val error = bankAccountValidator.validate(request)
+                if (error != null) {
+                    call.respond(HttpStatusCode.BadRequest, error)
+                    return@post
+                }
+
+                val saved = bankAccountService.save(request)
+                call.respondNullable(HttpStatusCode.OK, saved)
+            } catch (e: Exception) {
+                println("Exception in /bankAccount/ignore: ${e.message}")
+                call.respondNullable(HttpStatusCode.ExpectationFailed, e.message)
+            }
+        }
+
+        put("{id}") {
+            try {
+                val id = call.parameters["id"]?.toLongOrNull()
+                if (id == null) {
+                    call.respond(HttpStatusCode.BadRequest, "Invalid id")
+                    return@put
+                }
+                val body: ClientBankAccount = call.receive<ClientBankAccount>()
+                if (body.client?.id == null) {
+                    call.respond(
+                        HttpStatusCode.BadRequest,
+                        BankAccountError(
+                            title = ValidationErrorType.NOT_FOUND.name,
+                            message = "Client is required",
+                        ),
+                    )
+                    return@put
+                }
+                val current = bankAccountService.get(id)
+                if (current == null) {
+                    call.respond(HttpStatusCode.NotFound, "Bank account not found")
+                    return@put
+                }
+                val merged = current.copy(
+                    id = id,
+                    client = body.client,
+                    ignored = false,
+                    bankAccount = body.bankAccount ?: current.bankAccount,
+                )
+                val error = bankAccountValidator.validate(merged)
+                if (error != null) {
+                    call.respond(HttpStatusCode.BadRequest, error)
+                    return@put
+                }
+                val saved = bankAccountService.update(id, merged)
+                call.respondNullable(HttpStatusCode.OK, saved)
+            } catch (e: Exception) {
+                println("Exception in /bankAccount/{id}: ${e.message}")
+                call.respondNullable(HttpStatusCode.ExpectationFailed, e.message)
+            }
+        }
 
         post("add") {
             try {

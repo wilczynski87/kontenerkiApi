@@ -18,6 +18,7 @@ class ClientBankAccountRepositoryImpl: ClientBankAccountRepository {
             client = clientEntity
             bankAccount = dto.bankAccount
             createdAt = dto.createdAt
+            ignored = dto.ignored
         }
         entity.toDomain()
     }
@@ -38,7 +39,7 @@ class ClientBankAccountRepositoryImpl: ClientBankAccountRepository {
 
         ClientBankAccountEntity
             .find { ClientBankAccountTable.bankAccount inList variants }
-            .firstOrNull()
+            .firstOrNull { !it.ignored }
             ?.client
             ?.toClient()
     }
@@ -53,11 +54,18 @@ class ClientBankAccountRepositoryImpl: ClientBankAccountRepository {
             ?.toDomain()
     }
 
+    override suspend fun listIgnored(): List<ClientBankAccount> = suspendTransaction {
+        ClientBankAccountEntity
+            .find { ClientBankAccountTable.ignored eq true }
+            .map { it.toDomain() }
+    }
+
     override suspend fun update(id: Long, updated: ClientBankAccount): ClientBankAccount? = suspendTransaction {
         val entity = ClientBankAccountEntity.findById(id) ?: return@suspendTransaction null
         entity.client = updated.client?.id?.let { ClientEntity.findById(it) }
         entity.bankAccount = updated.bankAccount
         entity.createdAt = updated.createdAt
+        entity.ignored = updated.ignored
         entity.toDomain()
     }
 

@@ -156,4 +156,29 @@ class ClientBankAccountRepositoryImplTest {
         assertEquals("PL36188000090000001102843000", found?.bankAccount)
         assertEquals(client.id.value, found?.client?.id)
     }
+
+    @Test
+    fun `should list only ignored accounts and not resolve them as clients`() = runBlocking {
+        repository.save(
+            ClientBankAccount(
+                bankAccount = "PL111",
+                ignored = true,
+                createdAt = LocalDate.now()
+            )
+        )
+        val client = createClient("Assigned")
+        repository.save(
+            ClientBankAccount(
+                bankAccount = "PL222",
+                client = Client(id = client.id.value, createdAt = client.createdAt),
+                createdAt = LocalDate.now()
+            )
+        )
+
+        val ignored = repository.listIgnored()
+        assertEquals(listOf("PL111"), ignored.map { it.bankAccount })
+        assertTrue(ignored.all { it.ignored && it.client == null })
+        Assertions.assertNull(repository.findClientByAccountNumber("PL111"))
+        assertEquals(client.id.value, repository.findClientByAccountNumber("PL222")?.id)
+    }
 }
