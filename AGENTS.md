@@ -64,6 +64,8 @@ chmod +x scripts/restore-database.sh
 ./scripts/restore-database.sh /path/to/kontenerki-db1-YYYYMMDD.sql
 ```
 
+Plain `.sql` still goes through host `psql`. A custom-format dump (file header `PGDMP`, or a `.dump` file) is restored with `pg_restore` from the `postgres:18` image. Daily backups and restore from restic are in [Database backup](#database-backup).
+
 Then copy `.env.example` → `.env` (must include `JWT_SECRET`) and run:
 
 ```sh
@@ -202,6 +204,77 @@ curl -fsS -X POST -H "X-Internal-Key: $INTERNAL_API_KEY" \
 ```
 
 JWT UI path remains: `POST /invoice/sendInvoices/forAll` (authenticated).
+
+### Database backup
+
+Daily logical backup of `db1`: `pg_dump -Fc` from the running `db` container, encrypted with restic, stored in two places.
+
+- Live database in the `postgres_data` volume.
+- Local restic repository `/var/backups/kontenerki/restic` (fast restore, outside `/opt/app`, so deploy `rsync --delete` does not remove it).
+- Off-site copy on Backblaze B2 (a different provider than the OVH VPS).
+
+Retention on both copies: 14 daily, 8 weekly, 12 monthly. `RESTIC_PASSWORD` is the only key to every copy. Keep it in a password manager as well as on the VPS. Losing it makes the backups unreadable.
+
+Scripts:
+
+- [`scripts/backup-database.sh`](scripts/backup-database.sh) — dump, local snapshot, `restic copy` to B2, then forget/prune. Any failed step exits non-zero and pings `BACKUP_HEALTHCHECK_URL/fail` when that URL is set.
+- [`scripts/verify-backup.sh`](scripts/verify-backup.sh) — restores the latest snapshot into a throwaway `postgres:18` container (no published port) and runs `SELECT COUNT(*)` on `clients` and `invoice`.
+- [`scripts/restore-from-backup.sh`](scripts/restore-from-backup.sh) — restores the latest snapshot and **drops** `db1`. Requires `--yes`.
+- [`scripts/restore-database.sh`](scripts/restore-database.sh) — import one dump file (plain SQL or custom format).
+- [`scripts/backup.env.example`](scripts/backup.env.example) — template. The real file is `/etc/kontenerki/backup.env` (`chmod 600`), not `/opt/app/.env` and not git.
+
+One-time setup on the VPS (root), after the scripts are deployed to `/opt/app`:
+
+```sh
+apt install restic
+restic copy --help >/dev/null   # needs restic 0.12+; if this fails, install a current release
+mkdir -p /etc/kontenerki /var/backups/kontenerki
+chmod 700 /etc/kontenerki /var/backups/kontenerki
+cp /opt/app/scripts/backup.env.example /etc/kontenerki/backup.env
+chmod 600 /etc/kontenerki/backup.env
+# Fill RESTIC_PASSWORD (long random), B2_ACCOUNT_ID, B2_ACCOUNT_KEY,
+# RESTIC_REPOSITORY_B2=b2:<bucket>:/kontenerki, and DB_PASSWORD (same as POSTGRES_PASSWORD).
+# Create a B2 bucket and an application key limited to that bucket.
+# Optional: a Healthchecks.io check (period 24h) and put its ping URL in BACKUP_HEALTHCHECK_URL.
+
+set -a
+. /etc/kontenerki/backup.env
+set +a
+restic -r "$RESTIC_REPOSITORY" init
+restic -r "$RESTIC_REPOSITORY_B2" init
+```
+
+The B2 application key needs read and write on that bucket. `DB_PASSWORD` in `backup.env` is used only by restore (the dump itself runs inside the `db` container).
+
+Crontab (root). The VPS clock is UTC; `CRON_TZ` keeps the schedule in Europe/Warsaw, outside a normal deploy:
+
+```
+CRON_TZ=Europe/Warsaw
+15 3 * * * /opt/app/scripts/backup-database.sh >> /var/log/kontenerki-backup.log 2>&1
+30 4 1 * * /opt/app/scripts/verify-backup.sh --from b2 >> /var/log/kontenerki-backup-verify.log 2>&1
+```
+
+Manual run:
+
+```sh
+/opt/app/scripts/backup-database.sh
+/opt/app/scripts/verify-backup.sh --from b2
+```
+
+Restore over the live database (destructive — drops `db1`):
+
+```sh
+# local repository, no download
+/opt/app/scripts/restore-from-backup.sh --yes
+
+# VPS disk is gone; only B2 is left. Install restic, restore backup.env
+# (same RESTIC_PASSWORD and B2 keys), start the db container, then:
+/opt/app/scripts/restore-from-backup.sh --yes --from b2
+```
+
+Do that against production only when you mean to replace `db1`. To rehearse, run `verify-backup.sh` (it does not touch the live database) or point `DB_PORT` at a separate PostgreSQL.
+
+An empty `BACKUP_HEALTHCHECK_URL` does not stop the backup. The script logs a warning. After a successful run it pings the URL; on failure it pings `<url>/fail`.
 
 ### Key gotchas
 
