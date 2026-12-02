@@ -42,5 +42,8 @@ interface KsefService {
     ): List<KsefInvoiceMetadata>
     suspend fun sendInvoiceToKsef(invoice: Invoice): KsefSendInvoiceResponse
     suspend fun sendInvoiceToKsefByNumber(invoiceNumber: String): KsefSendInvoiceResponse
+
+    /** Sends already-built FA(3) XML. [invoiceNumber] is the number inside that XML. */
+    suspend fun sendFa3Xml(invoiceNumber: String, fa3Xml: String): KsefSendInvoiceResponse
     suspend fun persistSessionStatus(invoiceNumber: String, status: KsefSessionInvoiceStatusResponse)
 }

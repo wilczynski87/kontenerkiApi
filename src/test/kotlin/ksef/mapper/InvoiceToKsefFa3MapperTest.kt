@@ -49,6 +49,46 @@ class InvoiceToKsefFa3MapperTest {
     }
 
     @Test
+    fun `zeroing correction references the KSeF invoice and carries the negative difference`() {
+        val original = sampleInvoice().copy(ksefNumber = "8943278612-20261202-5559AE400006-BB")
+        val xml = InvoiceToKsefFa3Mapper.toZeroingCorrectionXml(
+            original = original,
+            correctionNumber = "K1/12/2026",
+            correctionDate = LocalDate(2026, 12, 2),
+            reason = "Błędne podwójne wystawienie faktury. Korekta do zera.",
+        )
+        val fa = xml.substring(xml.indexOf("<Fa>"), xml.indexOf("</Fa>"))
+        assertTrue(fa.contains("<P_1>2026-12-02</P_1>"))
+        assertTrue(fa.contains("<P_2>K1/12/2026</P_2>"))
+        assertTrue(fa.contains("<P_6>2025-05-15</P_6>"))
+        assertTrue(fa.contains("<P_13_1>-100.00</P_13_1>"))
+        assertTrue(fa.contains("<P_14_1>-23.00</P_14_1>"))
+        assertTrue(fa.contains("<P_15>-123.00</P_15>"))
+        assertTrue(fa.indexOf("<RodzajFaktury>KOR</RodzajFaktury>") < fa.indexOf("<PrzyczynaKorekty>"))
+        assertTrue(fa.indexOf("<PrzyczynaKorekty>") < fa.indexOf("<TypKorekty>1</TypKorekty>"))
+        assertTrue(fa.indexOf("<TypKorekty>") < fa.indexOf("<DaneFaKorygowanej>"))
+        assertTrue(fa.contains("<NrFaKorygowanej>FV/1/2025</NrFaKorygowanej>"))
+        assertTrue(fa.contains("<NrKSeF>1</NrKSeF>"))
+        assertTrue(fa.contains("<NrKSeFFaKorygowanej>8943278612-20261202-5559AE400006-BB</NrKSeFFaKorygowanej>"))
+        assertEquals(1, fa.split("<StanPrzed>1</StanPrzed>").size - 1)
+        assertTrue(fa.contains("<P_11>0.00</P_11>"))
+        assertTrue(fa.indexOf("<DaneFaKorygowanej>") < fa.indexOf("<FaWiersz>"))
+        assertTrue(!fa.contains("<Platnosc>"))
+    }
+
+    @Test
+    fun `zeroing correction requires the original KSeF number`() {
+        assertThrows<IllegalArgumentException> {
+            InvoiceToKsefFa3Mapper.toZeroingCorrectionXml(
+                original = sampleInvoice().copy(ksefNumber = " "),
+                correctionNumber = "K1/12/2026",
+                correctionDate = LocalDate(2026, 12, 2),
+                reason = "Błędne podwójne wystawienie faktury. Korekta do zera.",
+            )
+        }
+    }
+
+    @Test
     fun `toFa3Xml requires invoice number`() {
         assertThrows<IllegalArgumentException> {
             InvoiceToKsefFa3Mapper.toFa3Xml(sampleInvoice().copy(invoiceNumber = null))

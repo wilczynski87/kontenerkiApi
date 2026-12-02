@@ -17,6 +17,9 @@ object Fa3Constants {
 
     const val CURRENCY_PLN = "PLN"
     const val INVOICE_TYPE_VAT = "VAT"
+    const val INVOICE_TYPE_CORRECTION = "KOR"
+    /** In-minus correction of an erroneous invoice, booked on the original invoice date. */
+    const val CORRECTION_TYPE_ORIGINAL_DATE = "1"
     const val SYSTEM_INFO = "Kontenerki"
 
     const val JST_NOT_APPLICABLE = "2"

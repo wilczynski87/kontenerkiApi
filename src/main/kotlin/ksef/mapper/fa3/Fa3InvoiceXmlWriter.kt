@@ -92,9 +92,27 @@ object Fa3InvoiceXmlWriter {
         }
         appendLine("        <P_15>${body.grossTotal}</P_15>")
         appendStandardAnnotations()
-        appendLine("        <RodzajFaktury>${Fa3Constants.INVOICE_TYPE_VAT}</RodzajFaktury>")
+        val correction = body.correction
+        val invoiceKind = if (correction == null) {
+            Fa3Constants.INVOICE_TYPE_VAT
+        } else {
+            Fa3Constants.INVOICE_TYPE_CORRECTION
+        }
+        appendLine("        <RodzajFaktury>$invoiceKind</RodzajFaktury>")
+        if (correction != null) {
+            appendLine("        <PrzyczynaKorekty>${escapeXml(correction.reason)}</PrzyczynaKorekty>")
+            appendLine("        <TypKorekty>${escapeXml(correction.correctionType)}</TypKorekty>")
+            appendLine("        <DaneFaKorygowanej>")
+            appendLine("            <DataWystFaKorygowanej>${formatDate(correction.correctedIssueDate)}</DataWystFaKorygowanej>")
+            appendLine("            <NrFaKorygowanej>${escapeXml(correction.correctedNumber)}</NrFaKorygowanej>")
+            appendLine("            <NrKSeF>1</NrKSeF>")
+            appendLine("            <NrKSeFFaKorygowanej>${escapeXml(correction.correctedKsefNumber)}</NrKSeFFaKorygowanej>")
+            appendLine("        </DaneFaKorygowanej>")
+        }
         body.lines.forEach { appendFaWiersz(it) }
-        appendPayment(body.payment)
+        if (correction == null) {
+            appendPayment(body.payment)
+        }
         appendLine("    </Fa>")
     }
 
@@ -108,6 +126,9 @@ object Fa3InvoiceXmlWriter {
         appendLine("            <P_9A>${line.unitPriceNet}</P_9A>")
         appendLine("            <P_11>${line.netAmount}</P_11>")
         appendLine("            <P_12>${escapeXml(line.vatRate)}</P_12>")
+        if (line.stateBefore) {
+            appendLine("            <StanPrzed>1</StanPrzed>")
+        }
         appendLine("        </FaWiersz>")
     }
 

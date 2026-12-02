@@ -37,6 +37,7 @@ import com.kontenery.service.BankAccountService
 import com.kontenery.service.CSVService
 import com.kontenery.service.ClientService
 import com.kontenery.service.ContractService
+import com.kontenery.service.DuplicateInvoiceCorrectionService
 import com.kontenery.service.GateService
 import com.kontenery.service.InvoiceDeliveryStatusService
 import com.kontenery.service.InvoiceService
@@ -56,6 +57,7 @@ import com.kontenery.service.impl.BankAccountServiceImpl
 import com.kontenery.service.impl.CSVServiceImpl
 import com.kontenery.service.impl.ClientServiceImpl
 import com.kontenery.service.impl.ContractServiceImpl
+import com.kontenery.service.impl.DuplicateInvoiceCorrectionServiceImpl
 import com.kontenery.service.impl.GateServiceImpl
 import com.kontenery.service.impl.InvoiceDeliveryStatusServiceImpl
 import com.kontenery.service.impl.InvoiceServiceImpl
@@ -191,6 +193,12 @@ fun Application.module() {
         ksefSessionInvoiceStatusRepo = ksefSessionInvoiceStatusRepo,
         printService = printService,
     )
+    val duplicateInvoiceCorrectionService: DuplicateInvoiceCorrectionService = DuplicateInvoiceCorrectionServiceImpl(
+        invoiceRepo = invoiceRepo,
+        billRepo = billRepo,
+        ksefService = ksefService,
+        printService = printService,
+    )
 
     val gateEventRepo: GateEventRepo = GateEventRepoImpl()
     val workerService: WorkerService = WorkerServiceImpl(
@@ -282,5 +290,6 @@ fun Application.module() {
         workerService,
         appSettingsService,
         invoiceDeliveryStatusService,
+        duplicateInvoiceCorrectionService,
     )
 }

@@ -50,6 +50,18 @@ data class Fa3Body(
     val grossTotal: String,
     val lines: List<Fa3Line>,
     val payment: Fa3Payment,
+    val correction: Fa3Correction? = null,
+)
+
+/**
+ * FA(3) correction of one earlier invoice. Totals on [Fa3Body] are the difference (after − before).
+ */
+data class Fa3Correction(
+    val reason: String,
+    val correctionType: String,
+    val correctedIssueDate: LocalDate,
+    val correctedNumber: String,
+    val correctedKsefNumber: String,
 )
 
 data class Fa3VatSummarySlot(
@@ -68,6 +80,7 @@ data class Fa3Line(
     val unitPriceNet: String,
     val netAmount: String,
     val vatRate: String,
+    val stateBefore: Boolean = false,
 )
 
 data class Fa3Payment(

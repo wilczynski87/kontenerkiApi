@@ -11,6 +11,7 @@ import com.kontenery.ksef.mapper.fa3.Fa3VatCalculator.groupVatBuckets
 import com.kontenery.ksef.mapper.fa3.Fa3VatCalculator.lineAmounts
 import kotlinx.datetime.LocalDate
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 
 /**
@@ -64,6 +65,59 @@ object InvoiceToFa3DocumentMapper {
             ),
         )
     }
+
+    /**
+     * Full reversal of [original]: line pairs (state before, then zero price) and negative VAT totals.
+     * [original] must already be in KSeF.
+     */
+    fun mapZeroingCorrection(
+        original: Invoice,
+        correctionNumber: String,
+        correctionDate: LocalDate,
+        reason: String,
+    ): Fa3InvoiceDocument {
+        val registered = original.ksefNumber?.trim().orEmpty()
+        require(registered.isNotEmpty()) { "ksefNumber is required to correct an invoice" }
+        val base = map(original)
+        val lines = base.body.lines.flatMap { before ->
+            listOf(
+                before.copy(stateBefore = true),
+                before.copy(
+                    unitPriceNet = "0.00",
+                    netAmount = "0.00",
+                    stateBefore = false,
+                ),
+            )
+        }
+        return base.copy(
+            header = base.header.copy(
+                issueDate = correctionDate,
+                productionDateTime = "${formatDate(correctionDate)}T00:00:00Z",
+            ),
+            body = base.body.copy(
+                issueDate = correctionDate,
+                invoiceNumber = correctionNumber.trim(),
+                vatSummaries = base.body.vatSummaries.map { slot ->
+                    slot.copy(
+                        netAmount = negateAmount(slot.netAmount),
+                        vatAmount = slot.vatAmount?.let(::negateAmount),
+                    )
+                },
+                grossTotal = negateAmount(base.body.grossTotal),
+                lines = lines,
+                correction = Fa3Correction(
+                    reason = reason.trim(),
+                    correctionType = Fa3Constants.CORRECTION_TYPE_ORIGINAL_DATE,
+                    correctedIssueDate = base.body.issueDate,
+                    correctedNumber = base.body.invoiceNumber,
+                    correctedKsefNumber = registered,
+                ),
+            ),
+        )
+    }
+
+    private fun negateAmount(amount: String): String =
+        BigDecimal(amount).negate().setScale(2, RoundingMode.HALF_UP).toPlainString()
 
     private fun validate(invoice: Invoice) {
         require(!invoice.invoiceNumber.isNullOrBlank()) { "invoiceNumber is required for KSeF" }

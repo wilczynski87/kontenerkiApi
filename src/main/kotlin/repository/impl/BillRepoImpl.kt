@@ -1,5 +1,6 @@
 package com.kontenery.repository.impl
 
+import com.kontenery.data.dto.IssuedCopy
 import com.kontenery.data.invoice.Invoice
 import com.kontenery.data.utils.now
 import com.kontenery.repository.BillRepo
@@ -148,6 +149,25 @@ class BillRepoImpl: BillRepo {
 
     override suspend fun confirmBillSendDate(invoiceNumber: String, date: LocalDate): Boolean = suspendTransaction {
         TODO("Not yet implemented")
+    }
+
+    override suspend fun listIssuedBills(from: LocalDate, to: LocalDate): List<IssuedCopy> = suspendTransaction {
+        BillEntity.find {
+            (BillTable.billDate greaterEq from) and (BillTable.billDate lessEq to)
+        }.map { entity ->
+            IssuedCopy(
+                id = entity.id.value,
+                clientId = entity.customer.client?.id?.value,
+                invoice = entity.toDomain(),
+            )
+        }
+    }
+
+    override suspend fun deleteBill(billNumber: String): Boolean = suspendTransaction {
+        val bill = BillEntity.find { BillTable.billNumber eq billNumber }.firstOrNull() ?: return@suspendTransaction false
+        PositionBillEntity.find { PositionsBill.bill eq bill.id }.forEach { it.delete() }
+        bill.delete()
+        true
     }
 
     private fun String.roundSum(decimals: Int = 2): String {

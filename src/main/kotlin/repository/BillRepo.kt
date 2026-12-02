@@ -1,5 +1,6 @@
 package com.kontenery.repository
 
+import com.kontenery.data.dto.IssuedCopy
 import com.kontenery.data.invoice.Invoice
 import com.kontenery.data.utils.endOfCurrentMonth
 import com.kontenery.data.utils.endOfCurrentYear
@@ -35,4 +36,8 @@ interface BillRepo {
     suspend fun getLastBillForClient(clientId:Long): Invoice?
 
     suspend fun confirmBillSendDate(invoiceNumber:String, date:LocalDate): Boolean
+
+    suspend fun listIssuedBills(from: LocalDate, to: LocalDate): List<IssuedCopy>
+
+    suspend fun deleteBill(billNumber: String): Boolean
 }

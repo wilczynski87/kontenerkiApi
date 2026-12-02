@@ -1,5 +1,6 @@
 package com.kontenery.repository
 
+import com.kontenery.data.dto.IssuedCopy
 import com.kontenery.data.invoice.Invoice
 import com.kontenery.data.utils.endOfCurrentMonth
 import com.kontenery.data.utils.endOfCurrentYear
@@ -34,4 +35,8 @@ interface InvoiceRepo {
         ksefNumber: String,
         sentOn: LocalDate? = null,
     ): Boolean
+
+    suspend fun listIssuedInvoices(from: LocalDate, to: LocalDate): List<IssuedCopy>
+
+    suspend fun findInvoiceByTitle(title: String): Invoice?
 }

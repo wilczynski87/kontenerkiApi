@@ -1,5 +1,6 @@
 package com.kontenery.repository.impl
 
+import com.kontenery.data.dto.IssuedCopy
 import com.kontenery.data.invoice.Invoice
 import com.kontenery.data.utils.now
 import com.kontenery.data.utils.startOfCurrentMonth
@@ -140,6 +141,7 @@ class InvoiceRepoImpl(): InvoiceRepo {
         InvoiceEntity.find {
                 InvoiceTable.invoiceDate greaterEq currentMonth
             }
+            .filter { it.invoiceNumber.substringBefore("/").all(Char::isDigit) }
             .map { InvoiceNumber.toInvoiceNumber(it.invoiceNumber) }
             .maxByOrNull { it.number }
             ?.toInvoiceNumberString()
@@ -149,6 +151,7 @@ class InvoiceRepoImpl(): InvoiceRepo {
         BillEntity.find {
                 BillTable.billDate greaterEq LocalDate.startOfCurrentMonth()
             }
+            .filter { it.billNumber.substringBefore("/").all(Char::isDigit) }
             .map { InvoiceNumber.toInvoiceNumber(it.billNumber) }
             .maxByOrNull { it.number }
             ?.toInvoiceNumberString()
@@ -165,6 +168,23 @@ class InvoiceRepoImpl(): InvoiceRepo {
             .limit(1)
             .firstOrNull()
             ?.toDomain()
+    }
+
+    override suspend fun listIssuedInvoices(from: LocalDate, to: LocalDate): List<IssuedCopy> =
+        suspendTransaction {
+            InvoiceEntity.find {
+                (InvoiceTable.invoiceDate greaterEq from) and (InvoiceTable.invoiceDate lessEq to)
+            }.map { entity ->
+                IssuedCopy(
+                    id = entity.id.value,
+                    clientId = entity.customer.client?.id?.value,
+                    invoice = entity.toDomain(),
+                )
+            }
+        }
+
+    override suspend fun findInvoiceByTitle(title: String): Invoice? = suspendTransaction {
+        InvoiceEntity.find { InvoiceTable.invoiceTitle eq title }.firstOrNull()?.toDomain()
     }
 
     override suspend fun updateKsefNumber(

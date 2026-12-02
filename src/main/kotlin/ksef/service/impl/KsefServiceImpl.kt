@@ -202,7 +202,12 @@ class KsefServiceImpl(
     }
 
     override suspend fun sendInvoiceToKsef(invoice: Invoice): KsefSendInvoiceResponse {
-        val invoiceXml = InvoiceToKsefFa3Mapper.toFa3Xml(invoice).toByteArray(StandardCharsets.UTF_8)
+        val xml = InvoiceToKsefFa3Mapper.toFa3Xml(invoice)
+        return sendFa3Xml(invoice.invoiceNumber!!.trim(), xml)
+    }
+
+    override suspend fun sendFa3Xml(invoiceNumber: String, fa3Xml: String): KsefSendInvoiceResponse {
+        val invoiceXml = fa3Xml.toByteArray(StandardCharsets.UTF_8)
         val accessToken = obtainAccessToken()
         val encryptionData = repository.createEncryptionData()
         val session = repository.openOnlineSession(accessToken, encryptionData)
@@ -222,7 +227,7 @@ class KsefServiceImpl(
             )
 
             val deferredSessionStatus = runCatching {
-                ksefSessionInvoiceStatusRepo.save(invoice.invoiceNumber!!, invoiceStatus)
+                ksefSessionInvoiceStatusRepo.save(invoiceNumber, invoiceStatus)
                 null
             }.getOrElse { invoiceStatus }
 
@@ -230,7 +235,7 @@ class KsefServiceImpl(
                 sessionReferenceNumber = session.referenceNumber,
                 invoiceReferenceNumber = sendResponse.referenceNumber,
                 ksefNumber = invoiceStatus.ksefNumber,
-                invoiceNumber = invoiceStatus.invoiceNumber ?: invoice.invoiceNumber,
+                invoiceNumber = invoiceStatus.invoiceNumber ?: invoiceNumber,
                 sessionStatus = deferredSessionStatus,
             )
         } catch (e: KsefException) {
