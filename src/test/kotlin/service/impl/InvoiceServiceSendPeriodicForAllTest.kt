@@ -5,6 +5,8 @@ import com.kontenery.data.ClientCompanyData
 import com.kontenery.data.invoice.InvoiceSend
 import com.kontenery.data.utils.InvoiceType
 import com.kontenery.data.utils.errors.InvoiceErrorMessage
+import com.kontenery.ksef.dto.KsefInvoiceRegisteredResponse
+import com.kontenery.ksef.dto.KsefSendInvoiceResponse
 import com.kontenery.ksef.service.KsefService
 import com.kontenery.repository.BillRepo
 import com.kontenery.repository.InvoiceRepo
@@ -14,6 +16,7 @@ import com.kontenery.testfixtures.sampleVatInvoice
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -43,6 +46,7 @@ class InvoiceServiceSendPeriodicForAllTest {
         type = InvoiceType.PERIODIC.name,
         invoiceDate = period,
         vatApply = true,
+        ksefNumber = "KSeF-EXISTING",
     )
 
     @BeforeEach
@@ -78,6 +82,57 @@ class InvoiceServiceSendPeriodicForAllTest {
         assertEquals(emptyList<InvoiceErrorMessage>(), errors)
         coVerify(exactly = 1) { printService.sendInvoiceAgain(existingInvoice) }
         coVerify(exactly = 0) { printService.sendPeriodicInvoice(any()) }
+    }
+
+    @Test
+    fun `existing periodic without ksef number is sent once and not inserted again`() = runBlocking {
+        val pending = existingInvoice.copy(ksefNumber = null)
+        coEvery { clientService.getFilteredClients(true) } returns listOf(vatClient)
+        coEvery { invoiceRepo.getInvoicesForClient(0, 100, 21L, any(), any()) } returns listOf(pending)
+        coEvery { invoiceRepo.getInvoiceByNumber("12/8/2026") } returns pending
+        coEvery { ksefService.isInvoiceRegisteredInKsef("12/8/2026") } returns KsefInvoiceRegisteredResponse(
+            invoiceNumber = "12/8/2026",
+            registered = false,
+        )
+        coEvery { ksefService.sendInvoiceToKsef(pending) } returns KsefSendInvoiceResponse(
+            sessionReferenceNumber = "sess",
+            invoiceReferenceNumber = "inv",
+            ksefNumber = "KSeF-NEW",
+            invoiceNumber = "12/8/2026",
+        )
+        coEvery { invoiceRepo.updateKsefNumber("12/8/2026", "KSeF-NEW", any()) } returns true
+        coEvery { printService.sendPeriodicInvoice(any()) } returns Unit
+
+        val errors = service.sendPeriodicInvoicesForAll(period)
+
+        assertEquals(emptyList<InvoiceErrorMessage>(), errors)
+        coVerify(exactly = 1) { ksefService.sendInvoiceToKsef(pending) }
+        coVerify(exactly = 0) { invoiceRepo.saveInvoice(any()) }
+        val mailed = slot<com.kontenery.data.invoice.Invoice>()
+        coVerify(exactly = 1) { printService.sendPeriodicInvoice(capture(mailed)) }
+        assertEquals("KSeF-NEW", mailed.captured.ksefNumber)
+    }
+
+    @Test
+    fun `existing periodic already in KSeF is not sent to KSeF again`() = runBlocking {
+        val pending = existingInvoice.copy(ksefNumber = null)
+        coEvery { clientService.getFilteredClients(true) } returns listOf(vatClient)
+        coEvery { invoiceRepo.getInvoicesForClient(0, 100, 21L, any(), any()) } returns listOf(pending)
+        coEvery { invoiceRepo.getInvoiceByNumber("12/8/2026") } returns pending
+        coEvery { ksefService.isInvoiceRegisteredInKsef("12/8/2026") } returns KsefInvoiceRegisteredResponse(
+            invoiceNumber = "12/8/2026",
+            registered = true,
+            ksefNumber = "KSeF-ALREADY",
+        )
+        coEvery { invoiceRepo.updateKsefNumber("12/8/2026", "KSeF-ALREADY", null) } returns true
+        coEvery { printService.sendPeriodicInvoice(any()) } returns Unit
+
+        val errors = service.sendPeriodicInvoicesForAll(period)
+
+        assertEquals(emptyList<InvoiceErrorMessage>(), errors)
+        coVerify(exactly = 0) { ksefService.sendInvoiceToKsef(any()) }
+        coVerify(exactly = 0) { invoiceRepo.saveInvoice(any()) }
+        coVerify(exactly = 1) { invoiceRepo.updateKsefNumber("12/8/2026", "KSeF-ALREADY", null) }
     }
 
     @Test

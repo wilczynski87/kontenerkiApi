@@ -21,6 +21,7 @@ import io.ktor.server.testing.testApplication
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
@@ -46,6 +47,7 @@ class InvoiceControllerPeriodicSendTest {
         type = InvoiceType.PERIODIC.name,
         invoiceDate = LocalDate(2026, 8, 1),
         vatApply = true,
+        ksefNumber = "KSeF-EXISTING",
     )
 
     @Test
@@ -123,7 +125,6 @@ class InvoiceControllerPeriodicSendTest {
         val ksefService = mockk<KsefService>()
 
         val created = existingInvoice.copy(invoiceNumber = "40/8/2026", ksefNumber = null)
-        val saved = created.copy(ksefNumber = "KSeF-1")
 
         coEvery { clientService.findClientById(21L) } returns vatClient
         coEvery {
@@ -142,7 +143,8 @@ class InvoiceControllerPeriodicSendTest {
             invoiceNumber = created.invoiceNumber,
             sessionStatus = null,
         )
-        coEvery { invoiceService.saveInvoiceWithErrors(true, any(), any()) } returns saved
+        coEvery { invoiceService.saveInvoiceWithErrors(true, any(), any()) } answers { secondArg() }
+        coEvery { invoiceService.updateKsefNumber(any(), any(), any()) } returns true
         coEvery { ksefService.persistSessionStatus(any(), any()) } returns Unit
 
         testApplication {
@@ -160,7 +162,10 @@ class InvoiceControllerPeriodicSendTest {
 
         coVerify(exactly = 1) { invoiceService.createPeriodicInvoiceForClient(vatClient, any(), any()) }
         coVerify(exactly = 1) { ksefService.sendInvoiceToKsef(created) }
-        coVerify(exactly = 1) { printService.sendPeriodicInvoice(saved) }
+        val mailed = slot<com.kontenery.data.invoice.Invoice>()
+        coVerify(exactly = 1) { printService.sendPeriodicInvoice(capture(mailed)) }
+        assertEquals("40/8/2026", mailed.captured.invoiceNumber)
+        assertEquals("KSeF-1", mailed.captured.ksefNumber)
         coVerify(exactly = 0) { printService.sendInvoiceAgain(any()) }
     }
 

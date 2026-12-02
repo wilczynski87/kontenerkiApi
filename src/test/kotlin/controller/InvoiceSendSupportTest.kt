@@ -1,6 +1,7 @@
 package com.kontenery.controller
 
 import com.kontenery.data.utils.errors.InvoiceErrorMessage
+import com.kontenery.ksef.dto.KsefInvoiceRegisteredResponse
 import com.kontenery.ksef.dto.KsefSendInvoiceResponse
 import com.kontenery.ksef.dto.KsefSessionInvoiceStatusResponse
 import com.kontenery.ksef.dto.KsefStatusInfo
@@ -28,6 +29,9 @@ class InvoiceSendSupportTest {
     private fun mockInvoiceService(): InvoiceService = mockk<InvoiceService>().also {
         coEvery { it.getInvoiceByNumber(any()) } returns null
         coEvery { it.hasPeriodicDocumentForClient(any(), any(), any()) } returns false
+        coEvery { it.updateKsefNumber(any(), any(), any()) } returns true
+        coEvery { it.saveInvoice(any()) } answers { firstArg() }
+        coEvery { it.saveInvoiceWithErrors(any(), any(), any()) } answers { secondArg() }
     }
 
     @Test
@@ -47,10 +51,6 @@ class InvoiceSendSupportTest {
     fun `VAT invoice sends to KSeF then saves with ksef number and send date from permanent storage`() = runBlocking {
         val invoice = sampleVatInvoice()
         val expectedSendDate = LocalDate(2025, 5, 15)
-        val invoiceWithKsef = invoice.copy(
-            ksefNumber = "KSeF-99",
-            invoiceSendToClient = expectedSendDate,
-        )
         val sessionStatus = KsefSessionInvoiceStatusResponse(
             ksefNumber = "KSeF-99",
             invoiceNumber = invoice.invoiceNumber,
@@ -67,14 +67,12 @@ class InvoiceSendSupportTest {
             invoiceNumber = invoice.invoiceNumber,
             sessionStatus = sessionStatus,
         )
-        coEvery {
-            invoiceService.saveInvoiceWithErrors(true, invoiceWithKsef, any())
-        } returns invoiceWithKsef
-
         val saved = saveInvoiceWithOptionalKsef(invoice, invoiceService, ksefService, mutableListOf())
 
         assertEquals("KSeF-99", saved?.ksefNumber)
         assertEquals(expectedSendDate, saved?.invoiceSendToClient)
+        coVerify(exactly = 1) { invoiceService.saveInvoiceWithErrors(true, invoice, any()) }
+        coVerify(exactly = 1) { invoiceService.updateKsefNumber(invoice.invoiceNumber!!, "KSeF-99", expectedSendDate) }
         coVerify { ksefService.persistSessionStatus(invoice.invoiceNumber!!, sessionStatus) }
     }
 
@@ -82,10 +80,6 @@ class InvoiceSendSupportTest {
     fun `VAT invoice uses today as send date when KSeF has no permanent storage date`() = runBlocking {
         val invoice = sampleVatInvoice()
         val today = LocalDate.now()
-        val invoiceWithKsef = invoice.copy(
-            ksefNumber = "KSeF-99",
-            invoiceSendToClient = today,
-        )
         val sessionStatus = KsefSessionInvoiceStatusResponse(
             ksefNumber = "KSeF-99",
             invoiceNumber = invoice.invoiceNumber,
@@ -102,13 +96,10 @@ class InvoiceSendSupportTest {
             invoiceNumber = invoice.invoiceNumber,
             sessionStatus = sessionStatus,
         )
-        coEvery {
-            invoiceService.saveInvoiceWithErrors(true, invoiceWithKsef, any())
-        } returns invoiceWithKsef
-
         val saved = saveInvoiceWithOptionalKsef(invoice, invoiceService, ksefService, mutableListOf())
 
         assertEquals(today, saved?.invoiceSendToClient)
+        coVerify(exactly = 1) { invoiceService.updateKsefNumber(invoice.invoiceNumber!!, "KSeF-99", today) }
     }
 
     @ParameterizedTest
@@ -124,7 +115,7 @@ class InvoiceSendSupportTest {
     }
 
     @Test
-    fun `KSeF failure adds error and skips save when error list provided`() = runBlocking {
+    fun `KSeF failure keeps the saved invoice and does not attach a ksef number`() = runBlocking {
         val invoice = sampleVatInvoice()
         val errors = mutableListOf<com.kontenery.data.utils.errors.ErrorMessage>()
         val invoiceService = mockInvoiceService()
@@ -136,7 +127,8 @@ class InvoiceSendSupportTest {
         assertNull(saved)
         assertEquals(1, errors.size)
         assertTrue(errors.single() is InvoiceErrorMessage)
-        coVerify(exactly = 0) { invoiceService.saveInvoiceWithErrors(any(), any(), any()) }
+        coVerify(exactly = 1) { invoiceService.saveInvoiceWithErrors(true, invoice, any()) }
+        coVerify(exactly = 0) { invoiceService.updateKsefNumber(any(), any(), any()) }
     }
 
     @Test
@@ -195,13 +187,13 @@ class InvoiceSendSupportTest {
             type = com.kontenery.data.utils.InvoiceType.PERIODIC.name,
             customer = (base.customer as com.kontenery.data.invoice.Subject.Customer).copy(client = client),
         )
-        val invoiceWithKsef = invoice.copy(
-            ksefNumber = "KSeF-1",
-            invoiceSendToClient = LocalDate(2025, 5, 15),
-        )
         val invoiceService = mockInvoiceService()
         val ksefService = mockk<KsefService>()
         coEvery { invoiceService.getInvoiceByNumber(invoice.invoiceNumber!!) } returns invoice
+        coEvery { ksefService.isInvoiceRegisteredInKsef(invoice.invoiceNumber!!) } returns KsefInvoiceRegisteredResponse(
+            invoiceNumber = invoice.invoiceNumber!!,
+            registered = false,
+        )
         coEvery { ksefService.sendInvoiceToKsef(invoice) } returns KsefSendInvoiceResponse(
             sessionReferenceNumber = "sess-1",
             invoiceReferenceNumber = "inv-ref-1",
@@ -215,12 +207,36 @@ class InvoiceSendSupportTest {
             ),
         )
         coEvery { ksefService.persistSessionStatus(any(), any()) } returns Unit
-        coEvery { invoiceService.saveInvoiceWithErrors(true, invoiceWithKsef, any()) } returns invoiceWithKsef
 
         val saved = saveInvoiceWithOptionalKsef(invoice, invoiceService, ksefService, mutableListOf())
 
         assertEquals("KSeF-1", saved?.ksefNumber)
         coVerify(exactly = 0) { invoiceService.hasPeriodicDocumentForClient(any(), any(), any()) }
+        coVerify(exactly = 0) { invoiceService.saveInvoiceWithErrors(any(), any(), any()) }
         coVerify(exactly = 1) { ksefService.sendInvoiceToKsef(invoice) }
+        coVerify(exactly = 1) { invoiceService.updateKsefNumber(invoice.invoiceNumber!!, "KSeF-1", any()) }
+    }
+
+    @Test
+    fun `already persisted invoice found in KSeF is not sent again`() = runBlocking {
+        val invoice = sampleVatInvoice()
+        val invoiceService = mockInvoiceService()
+        val ksefService = mockk<KsefService>()
+        coEvery { invoiceService.getInvoiceByNumber(invoice.invoiceNumber!!) } returns invoice
+        coEvery { ksefService.isInvoiceRegisteredInKsef(invoice.invoiceNumber!!) } returns KsefInvoiceRegisteredResponse(
+            invoiceNumber = invoice.invoiceNumber!!,
+            registered = true,
+            ksefNumber = "KSeF-EXISTING",
+            permanentStorageDate = "2025-05-15T10:01:00Z",
+        )
+
+        val saved = saveInvoiceWithOptionalKsef(invoice, invoiceService, ksefService, mutableListOf())
+
+        assertEquals("KSeF-EXISTING", saved?.ksefNumber)
+        coVerify(exactly = 0) { ksefService.sendInvoiceToKsef(any()) }
+        coVerify(exactly = 0) { invoiceService.saveInvoiceWithErrors(any(), any(), any()) }
+        coVerify(exactly = 1) {
+            invoiceService.updateKsefNumber(invoice.invoiceNumber!!, "KSeF-EXISTING", LocalDate(2025, 5, 15))
+        }
     }
 }

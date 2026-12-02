@@ -395,6 +395,31 @@ class KsefServiceImplTest {
         coEvery { repository.closeOnlineSession(any(), any()) } returns Unit
     }
 
+    @Test
+    fun `listInvoiceMetadataForMonth reads every page`() = runBlocking {
+        val repository = mockk<KsefRepository>()
+        val filtersSlot = slot<KsefInvoiceQueryFilters>()
+        stubAuthenticatedRepository(repository)
+        coEvery { repository.queryInvoices(any(), 0, any(), any(), capture(filtersSlot)) } returns
+            KsefQueryInvoiceMetadataResponse(
+                invoices = listOf(KsefInvoiceMetadata(ksefNumber = "KSeF-1", invoiceNumber = "1/12/2026")),
+                hasMore = true,
+            )
+        coEvery { repository.queryInvoices(any(), 250, any(), any(), any()) } returns
+            KsefQueryInvoiceMetadataResponse(
+                invoices = listOf(KsefInvoiceMetadata(ksefNumber = "KSeF-2", invoiceNumber = "2/12/2026")),
+                hasMore = false,
+            )
+
+        val service = KsefServiceImpl(config, repository, mockk(), mockk(relaxed = true))
+        val result = service.listInvoiceMetadataForMonth(2026, 12)
+
+        assertEquals(listOf("1/12/2026", "2/12/2026"), result.map { it.invoiceNumber })
+        assertEquals("2026-12-01T00:00:00Z", filtersSlot.captured.dateRange.from)
+        assertEquals("2026-12-31T23:59:59Z", filtersSlot.captured.dateRange.to)
+        assertEquals("Subject1", filtersSlot.captured.subjectType)
+    }
+
     private fun stubAuthenticatedRepository(repository: KsefRepository) {
         coEvery { repository.fetchPublicKeyCertificates() } returns listOf(
             KsefPublicKeyCertificate(

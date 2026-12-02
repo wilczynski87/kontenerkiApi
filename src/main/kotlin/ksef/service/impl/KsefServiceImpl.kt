@@ -177,6 +177,24 @@ class KsefServiceImpl(
         )
     }
 
+    override suspend fun listInvoiceMetadataForMonth(
+        year: Int,
+        month: Int,
+        subjectType: String,
+    ): List<KsefInvoiceMetadata> {
+        require(month in 1..12) { "month must be between 1 and 12" }
+        require(year in 2000..2100) { "year out of supported range" }
+
+        val accessToken = obtainAccessToken()
+        return fetchAllInvoiceMetadata(
+            accessToken = accessToken,
+            filters = KsefInvoiceQueryFilters(
+                subjectType = normalizeSubjectType(subjectType),
+                dateRange = monthInvoicingDateRange(year, month),
+            ),
+        )
+    }
+
     override suspend fun sendInvoiceToKsefByNumber(invoiceNumber: String): KsefSendInvoiceResponse {
         val invoice = invoiceService.getInvoiceByNumber(invoiceNumber)
             ?: throw KsefException("Invoice not found: $invoiceNumber", statusCode = 404)

@@ -20,6 +20,7 @@ import com.kontenery.service.ContractService
 import com.kontenery.service.InvoiceService
 import com.kontenery.service.PrintService
 import com.kontenery.service.ProductService
+import com.kontenery.service.ksefStillRequired
 import com.kontenery.service.saveInvoiceWithOptionalKsef
 import com.kontenery.validator.ObjectValidators
 import io.ktor.util.*
@@ -206,17 +207,27 @@ class InvoiceServiceImpl(
                     client.needInvoice(),
                 )
                 if (existingPeriodic != null) {
-                    try {
-                        printService.sendInvoiceAgain(existingPeriodic)
-                    } catch (e: Exception) {
-                        errorList.add(
-                            InvoiceErrorMessage(
-                                title = "błąd ponownego wysłania maila",
-                                message = "nie udało się ponownie wysłać ${existingPeriodic.invoiceNumber}: ${e.message}",
-                                clientId = clientId,
-                                period = period,
-                            ),
-                        )
+                    if (existingPeriodic.ksefStillRequired()) {
+                        val synced = saveInvoiceWithOptionalKsef(
+                            existingPeriodic,
+                            this,
+                            ksefService(),
+                            errorList,
+                        ) ?: return@forEach
+                        printService.sendPeriodicInvoice(synced)
+                    } else {
+                        try {
+                            printService.sendInvoiceAgain(existingPeriodic)
+                        } catch (e: Exception) {
+                            errorList.add(
+                                InvoiceErrorMessage(
+                                    title = "błąd ponownego wysłania maila",
+                                    message = "nie udało się ponownie wysłać ${existingPeriodic.invoiceNumber}: ${e.message}",
+                                    clientId = clientId,
+                                    period = period,
+                                ),
+                            )
+                        }
                     }
                     return@forEach
                 }
@@ -267,6 +278,12 @@ class InvoiceServiceImpl(
     override suspend fun confirmInvoiceSendDate(invoiceNumber: String, date: LocalDate): Boolean {
         return invoiceRepo.confirmInvoiceSendDate(invoiceNumber, date)
     }
+
+    override suspend fun updateKsefNumber(
+        invoiceNumber: String,
+        ksefNumber: String,
+        sentOn: LocalDate?,
+    ): Boolean = invoiceRepo.updateKsefNumber(invoiceNumber, ksefNumber, sentOn)
 
     private suspend fun createInvoice(
         client: Client

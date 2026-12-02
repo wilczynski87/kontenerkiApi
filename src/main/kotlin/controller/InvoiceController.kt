@@ -14,6 +14,7 @@ import com.kontenery.ksef.exception.KsefErrorMessages
 import com.kontenery.ksef.exception.KsefException
 import com.kontenery.ksef.service.KsefService
 import com.kontenery.service.AppSettingsService
+import com.kontenery.service.ksefStillRequired
 import com.kontenery.service.ClientService
 import com.kontenery.service.InvoiceService
 import com.kontenery.service.PrintService
@@ -140,21 +141,36 @@ fun Route.invoiceRoutes(
                     client.needInvoice(),
                 )
                 if (existingPeriodic != null) {
-                    println(
-                        "periodic already exists for clientId=$clientId " +
-                            "number=${existingPeriodic.invoiceNumber} — resending email",
-                    )
-                    try {
-                        printService.sendInvoiceAgain(existingPeriodic)
-                    } catch (e: Exception) {
-                        errorList.add(
-                            InvoiceErrorMessage(
-                                title = "błąd ponownego wysłania maila",
-                                message = "nie udało się ponownie wysłać ${existingPeriodic.invoiceNumber}: ${e.message}",
-                                clientId = clientId,
-                                period = periodResolved,
-                            ),
+                    if (existingPeriodic.ksefStillRequired()) {
+                        println(
+                            "periodic invoice ${existingPeriodic.invoiceNumber} is in the database without KSeF — sending the same document",
                         )
+                        val synced = saveInvoiceWithOptionalKsef(
+                            existingPeriodic,
+                            invoiceService,
+                            ksefService,
+                            errorList,
+                        )
+                        if (synced != null) {
+                            printService.sendPeriodicInvoice(synced)
+                        }
+                    } else {
+                        println(
+                            "periodic already exists for clientId=$clientId " +
+                                "number=${existingPeriodic.invoiceNumber} — resending email",
+                        )
+                        try {
+                            printService.sendInvoiceAgain(existingPeriodic)
+                        } catch (e: Exception) {
+                            errorList.add(
+                                InvoiceErrorMessage(
+                                    title = "błąd ponownego wysłania maila",
+                                    message = "nie udało się ponownie wysłać ${existingPeriodic.invoiceNumber}: ${e.message}",
+                                    clientId = clientId,
+                                    period = periodResolved,
+                                ),
+                            )
+                        }
                     }
                     call.respond(errorList)
                     return@post

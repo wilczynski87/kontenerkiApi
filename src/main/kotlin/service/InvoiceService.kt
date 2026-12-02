@@ -57,4 +57,11 @@ interface InvoiceService {
     suspend fun createUtilitiesInvoice(invoice: Invoice)
 
     suspend fun confirmInvoiceSendDate(invoiceNumber:String, date:LocalDate): Boolean
+
+    /** Attaches a KSeF number to an invoice that is already stored. Does not insert a second document. */
+    suspend fun updateKsefNumber(
+        invoiceNumber: String,
+        ksefNumber: String,
+        sentOn: LocalDate? = null,
+    ): Boolean
 }

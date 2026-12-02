@@ -23,4 +23,15 @@ interface InvoiceRepo {
     suspend fun getLastInvoiceForClient(clientId: Long): Invoice?
 
     suspend fun confirmInvoiceSendDate(invoiceNumber:String, date:LocalDate): Boolean
+
+    /**
+     * Writes [ksefNumber] on an existing VAT invoice.
+     * When [sentOn] is set, also stores that date in `invoice_send`.
+     * Returns false when the number is not in the database.
+     */
+    suspend fun updateKsefNumber(
+        invoiceNumber: String,
+        ksefNumber: String,
+        sentOn: LocalDate? = null,
+    ): Boolean
 }

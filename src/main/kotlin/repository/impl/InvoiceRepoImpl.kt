@@ -167,6 +167,22 @@ class InvoiceRepoImpl(): InvoiceRepo {
             ?.toDomain()
     }
 
+    override suspend fun updateKsefNumber(
+        invoiceNumber: String,
+        ksefNumber: String,
+        sentOn: LocalDate?,
+    ): Boolean = suspendTransaction {
+        val number = ksefNumber.trim()
+        require(number.isNotEmpty()) { "ksefNumber is required" }
+        require(number.length <= 100) { "ksefNumber is too long" }
+        InvoiceEntity.find { InvoiceTable.invoiceNumber eq invoiceNumber }.firstOrNull()?.apply {
+            this.ksefNumber = number
+            if (sentOn != null) {
+                invoiceSendToClient = sentOn
+            }
+        } != null
+    }
+
     override suspend fun confirmInvoiceSendDate(invoiceNumber: String, date: LocalDate): Boolean = newSuspendedTransaction {
         val isInvoice = !invoiceNumber.endsWith('r')
         try {
