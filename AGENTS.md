@@ -55,6 +55,8 @@ On every startup (including PROD), the API ensures `clients.password` exists (se
 
 On every startup (including PROD), the API ensures unique indexes on client emails (`client_personal_data.email`, `client_company_data.email`) and PESEL (`client_personal_data.pesel`). Skips creation when duplicates already exist. Disable with `DB_CLIENT_UNIQUE_MIGRATE=false`.
 
+On every startup (including PROD), the API ensures the `settlement_mail_send` table exists (see `SettlementMailSendSchemaMigration.kt`). Disable with `DB_SETTLEMENT_MAIL_SEND_SCHEMA_MIGRATE=false`.
+
 ### Restoring a PostgreSQL dump
 
 Import into a **fresh** `db1` (avoids duplicate tables / broken migrations):
@@ -168,6 +170,17 @@ Endpoints:
 - `POST /p24/transactions` — register (internal API key) → `redirectUrl`
 - `GET /p24/transactions/{sessionId}` — status (internal API key)
 - `POST /p24/notification` — P24 webhook (CRC-verified; respond `OK`)
+
+### Settlement mail
+
+JWT-protected. Preview does not send. Send stores `lastSentAt` only after the email service confirms delivery.
+
+- `GET /settlement/{clientId}` — operations plus `lastSentAt` (ISO-8601 or `null`)
+- `GET /settlement/{clientId}/preview` — HTML preview, no send
+- `GET /settlement/{clientId}/lastSend` — `{ "clientId", "lastSentAt" }`
+- `POST /settlement/{clientId}/send` — sends the settlement mail and returns `{ "clientId", "lastSentAt", "recipient" }`
+
+With email `ENV=DEV`, the email service redirects the recipient to the test address.
 
 ### Periodic invoices (cron)
 
