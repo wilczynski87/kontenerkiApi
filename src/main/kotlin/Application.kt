@@ -46,6 +46,7 @@ import com.kontenery.service.ListingService
 import com.kontenery.service.PaymentService
 import com.kontenery.service.PrintService
 import com.kontenery.service.ProductService
+import com.kontenery.service.SettlementService
 import com.kontenery.service.SuplaTokenProvider
 import com.kontenery.service.UtilitiesService
 import com.kontenery.service.WorkerService
@@ -65,6 +66,7 @@ import com.kontenery.service.impl.ListingServiceImpl
 import com.kontenery.service.impl.PaymentServiceImpl
 import com.kontenery.service.impl.PrintServiceImpl
 import com.kontenery.service.impl.ProductServiceImp
+import com.kontenery.service.impl.SettlementServiceImpl
 import com.kontenery.service.impl.SuplaTokenProviderImpl
 import com.kontenery.service.impl.UtilitiesServiceImpl
 import com.kontenery.service.impl.WorkerServiceImpl
@@ -200,6 +202,15 @@ fun Application.module() {
         printService = printService,
     )
 
+    val settlementService: SettlementService = SettlementServiceImpl(
+        clientService = clientService,
+        invoiceRepo = invoiceRepo,
+        billRepo = billRepo,
+        paymentRepo = paymentRepo,
+        emailHost = apiConfig.email.host,
+        emailPort = apiConfig.email.port.toString(),
+    )
+
     val gateEventRepo: GateEventRepo = GateEventRepoImpl()
     val workerService: WorkerService = WorkerServiceImpl(
         workerRepo = workerRepo,
@@ -291,5 +302,6 @@ fun Application.module() {
         appSettingsService,
         invoiceDeliveryStatusService,
         duplicateInvoiceCorrectionService,
+        settlementService,
     )
 }
