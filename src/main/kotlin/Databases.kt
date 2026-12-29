@@ -28,6 +28,7 @@ private val applicationTables: Array<Table> = arrayOf(
     P24TransactionTable,
     WorkerTable,
     AppSettingsTable,
+    SettlementMailSendTable,
 )
 
 private fun resolveDbEnv(apiConfig: ApiConfig): Env = when (apiConfig.env.uppercase()) {
@@ -93,5 +94,6 @@ fun configureDatabases(apiConfig: ApiConfig) {
     ensurePaymentToAccountSchemaIfNeeded(apiConfig)
     ensureBankAccountIgnoredSchemaIfNeeded(apiConfig)
     ensureAppSettingsSchemaIfNeeded(apiConfig)
+    ensureSettlementMailSendSchemaIfNeeded(apiConfig)
 //    repairInvoiceForeignKeysIfNeeded(apiConfig)
 }

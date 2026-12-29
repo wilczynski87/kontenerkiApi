@@ -8,7 +8,27 @@ data class SettlementPreviewRequest(
     val asOf: String? = null,
     val firstName: String? = null,
     val companyName: String? = null,
+    val salutation: String? = null,
+    val female: Boolean? = null,
     val operations: List<SettlementOperationDto> = emptyList(),
+)
+
+@Serializable
+data class SettlementSendRequest(
+    val recipient: String? = null,
+    val currentYear: Int? = null,
+    val asOf: String? = null,
+    val firstName: String? = null,
+    val companyName: String? = null,
+    val salutation: String? = null,
+    val female: Boolean? = null,
+    val operations: List<SettlementOperationDto> = emptyList(),
+)
+
+@Serializable
+data class SettlementEmailSendResponse(
+    val sentAt: String,
+    val recipient: String,
 )
 
 @Serializable
@@ -28,5 +48,21 @@ data class SettlementOperationsResponse(
     val asOf: String,
     val firstName: String? = null,
     val companyName: String? = null,
+    val salutation: String? = null,
+    val female: Boolean? = null,
+    val lastSentAt: String? = null,
     val operations: List<SettlementOperationDto>,
+)
+
+@Serializable
+data class SettlementLastSendResponse(
+    val clientId: Long,
+    val lastSentAt: String? = null,
+)
+
+@Serializable
+data class SettlementSendClientResponse(
+    val clientId: Long,
+    val lastSentAt: String,
+    val recipient: String,
 )

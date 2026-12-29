@@ -12,6 +12,7 @@ import com.kontenery.repository.KsefSessionInvoiceStatusRepo
 import com.kontenery.repository.PaymentRepo
 import com.kontenery.repository.ProductRepo
 import com.kontenery.repository.P24TransactionRepo
+import com.kontenery.repository.SettlementMailSendRepo
 import com.kontenery.repository.SuplaTokenRepo
 import com.kontenery.repository.WorkerRepo
 import com.kontenery.repository.UtilitiesRepo
@@ -27,6 +28,7 @@ import com.kontenery.repository.impl.KsefSessionInvoiceStatusRepoImpl
 import com.kontenery.repository.impl.PaymentRepoImpl
 import com.kontenery.repository.impl.P24TransactionRepoImpl
 import com.kontenery.repository.impl.ProductRepoImpl
+import com.kontenery.repository.impl.SettlementMailSendRepoImpl
 import com.kontenery.repository.impl.SuplaTokenRepoImpl
 import com.kontenery.repository.impl.UtilitiesRepoImpl
 import com.kontenery.repository.impl.WorkerRepoImpl
@@ -202,11 +204,13 @@ fun Application.module() {
         printService = printService,
     )
 
+    val settlementMailSendRepo: SettlementMailSendRepo = SettlementMailSendRepoImpl()
     val settlementService: SettlementService = SettlementServiceImpl(
         clientService = clientService,
         invoiceRepo = invoiceRepo,
         billRepo = billRepo,
         paymentRepo = paymentRepo,
+        settlementMailSendRepo = settlementMailSendRepo,
         emailHost = apiConfig.email.host,
         emailPort = apiConfig.email.port.toString(),
     )
