@@ -37,6 +37,7 @@ fun Application.configureRouting(
     appSettingsService: AppSettingsService,
     invoiceDeliveryStatusService: InvoiceDeliveryStatusService,
     duplicateInvoiceCorrectionService: DuplicateInvoiceCorrectionService,
+    priceIncreaseService: PriceIncreaseService,
 ) {
     routing {
 
@@ -59,6 +60,7 @@ fun Application.configureRouting(
             invoiceRoutes(invoiceService, printService, clientService, ksefService, appSettingsService)
             invoiceDeliveryRoutes(invoiceDeliveryStatusService)
             duplicateCorrectionRoutes(duplicateInvoiceCorrectionService)
+            priceIncreaseRoutes(priceIncreaseService)
             paymentRoute(paymentService)
             CSVController(csvService, paymentService, paymentValidator, bankAccountService)
             bankAccountController(bankAccountService, bankAccountValidator)

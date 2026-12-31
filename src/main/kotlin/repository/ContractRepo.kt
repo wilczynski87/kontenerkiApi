@@ -13,6 +13,7 @@ interface ContractRepo {
     suspend fun findCurrentByProductId(productId: Long): List<Contract>
     suspend fun create(contract: Contract): Contract
     suspend fun update(id: Long, contract: Contract): Contract
+    suspend fun updateNetPrice(id: Long, netPrice: java.math.BigDecimal): Contract
     suspend fun delete(id: Long): Boolean
 
 }

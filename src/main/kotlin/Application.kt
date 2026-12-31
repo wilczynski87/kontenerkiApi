@@ -63,6 +63,8 @@ import com.kontenery.service.impl.InvoiceDeliveryStatusServiceImpl
 import com.kontenery.service.impl.InvoiceServiceImpl
 import com.kontenery.service.impl.ListingServiceImpl
 import com.kontenery.service.impl.PaymentServiceImpl
+import com.kontenery.service.PriceIncreaseService
+import com.kontenery.service.impl.PriceIncreaseServiceImpl
 import com.kontenery.service.impl.PrintServiceImpl
 import com.kontenery.service.impl.ProductServiceImp
 import com.kontenery.service.impl.SuplaTokenProviderImpl
@@ -137,6 +139,7 @@ fun Application.module() {
     val contractService: ContractService = ContractServiceImpl(contractRepo, clientService, productService)
 
     val printService: PrintService = PrintServiceImpl(apiConfig.email.host, apiConfig.email.port.toString())
+    val priceIncreaseService: PriceIncreaseService = PriceIncreaseServiceImpl(clientService, contractService, printService)
 
     // Break InvoiceService ↔ KsefService construction cycle via deferred provider.
     var ksefServiceRef: KsefService? = null
@@ -291,5 +294,6 @@ fun Application.module() {
         appSettingsService,
         invoiceDeliveryStatusService,
         duplicateInvoiceCorrectionService,
+        priceIncreaseService,
     )
 }

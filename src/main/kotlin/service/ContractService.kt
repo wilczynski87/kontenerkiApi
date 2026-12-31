@@ -16,6 +16,7 @@ interface ContractService {
     suspend fun create(contractDto: ContractDto): Contract
     suspend fun save(contract: Contract): Contract?
     suspend fun update(contractId: Long, contractDto: ContractDto): Contract
+    suspend fun updateNetPrice(contractId: Long, netPrice: java.math.BigDecimal): Contract
     suspend fun delete(id: Long): Boolean
 
 }
