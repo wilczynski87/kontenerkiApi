@@ -107,6 +107,13 @@ class ContractRepoImpl: ContractRepo {
         entity.toContract()
     }
 
+    override suspend fun updateNetPrice(id: Long, netPrice: BigDecimal): Contract = suspendTransaction {
+        val entity = ContractEntity.findById(id)
+            ?: throw NoSuchElementException("Contract with id $id not found")
+        entity.netPrice = netPrice
+        entity.toContract()
+    }
+
     override suspend fun delete(id: Long): Boolean = suspendTransaction {
         ContractEntity.findById(id)?.let {
             it.delete()

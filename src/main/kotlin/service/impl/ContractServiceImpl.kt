@@ -140,6 +140,10 @@ class ContractServiceImpl(
         return repo.update(contractId, contract!!)
     }
 
+    override suspend fun updateNetPrice(contractId: Long, netPrice: BigDecimal): Contract {
+        return repo.updateNetPrice(contractId, netPrice.setScale(2, java.math.RoundingMode.HALF_UP))
+    }
+
     override suspend fun delete(id: Long): Boolean {
         return repo.delete(id)
     }
