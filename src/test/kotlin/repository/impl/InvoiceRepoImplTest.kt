@@ -12,8 +12,11 @@ import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.transaction
 import kotlin.test.assertEquals
 import com.kontenery.data.utils.startOfCurrentMonth
+import com.kontenery.model.invoice.InvoiceNumber
 import com.kontenery.repository.entity.invoice.*
 import com.kontenery.repository.impl.InvoiceRepoImpl
+import com.kontenery.repository.impl.lastNumberForCurrentNumberingMonth
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 
 
@@ -40,9 +43,10 @@ class InvoiceRepoImplTest {
     }
 
     @Test
-    fun `should return invoice with highest number in current month`() = runBlocking {
-        // given
+    fun `should return invoice with highest number in current numbering month`() = runBlocking {
         val currentMonth = LocalDate.startOfCurrentMonth()
+        val numbering = InvoiceNumber(0)
+        val previous = currentMonth.minus(1, DateTimeUnit.MONTH)
 
         transaction {
             val seller = SubjectEntity.new {
@@ -57,7 +61,7 @@ class InvoiceRepoImplTest {
             }
 
             InvoiceEntity.new {
-                invoiceNumber = "1/05/2025"
+                invoiceNumber = "1/${numbering.month}/${numbering.year}"
                 invoiceTitle = "Invoice 1"
                 invoiceDate = currentMonth
                 this.seller = seller
@@ -71,7 +75,7 @@ class InvoiceRepoImplTest {
             }
 
             InvoiceEntity.new {
-                invoiceNumber = "5/05/2025"
+                invoiceNumber = "5/${numbering.month}/${numbering.year}"
                 invoiceTitle = "Invoice 5"
                 invoiceDate = currentMonth
                 this.seller = seller
@@ -84,27 +88,80 @@ class InvoiceRepoImplTest {
                 invoiceSendToClient = null
             }
 
-            // This one is higher but from a different month
             InvoiceEntity.new {
-                invoiceNumber = "10/04/2025"
+                invoiceNumber = "10/${previous.monthNumber}/${previous.year}"
                 invoiceTitle = "Invoice 10"
-                invoiceDate = currentMonth.minus(1, kotlinx.datetime.DateTimeUnit.MONTH)
+                invoiceDate = previous
                 this.seller = seller
                 this.customer = customer
                 vatAmountSum = "0"
                 priceSum = "1000"
                 priceWithVatSum = "1230"
-                paymentDay = currentMonth.minus(1, kotlinx.datetime.DateTimeUnit.MONTH)
+                paymentDay = previous
                 mainAccount = "123"
                 invoiceSendToClient = null
             }
         }
 
-        // when
         val repo = InvoiceRepoImpl()
         val result = repo.getLastInvoiceNumber()
 
-        // then
-        assertEquals("5/5/2025", result)
+        assertEquals("5/${numbering.month}/${numbering.year}", result)
+    }
+
+    @Test
+    fun `january invoice dated in previous december still counts as january last number`() = runBlocking {
+        val numbering = InvoiceNumber(0)
+        val previousMonthLastDay = LocalDate.startOfCurrentMonth().minus(1, DateTimeUnit.DAY)
+
+        transaction {
+            val seller = SubjectEntity.new {
+                name = "Test Seller"
+                type = "SELLER"
+                email = "test@test.pl"
+            }
+            val customer = SubjectEntity.new {
+                name = "Test Customer"
+                type = "CUSTOMER"
+                email = "test@test.pl"
+            }
+
+            InvoiceEntity.new {
+                invoiceNumber = "1/${numbering.month}/${numbering.year}"
+                invoiceTitle = "Faktura VAT"
+                invoiceDate = previousMonthLastDay
+                this.seller = seller
+                this.customer = customer
+                vatAmountSum = "138.00"
+                priceSum = "600.00"
+                priceWithVatSum = "738.00"
+                paymentDay = previousMonthLastDay
+                mainAccount = "123"
+                invoiceSendToClient = null
+                invoiceType = "OTHER"
+            }
+
+            InvoiceEntity.new {
+                invoiceNumber = "K1/${numbering.month}/${numbering.year}"
+                invoiceTitle = "Korekta"
+                invoiceDate = previousMonthLastDay
+                this.seller = seller
+                this.customer = customer
+                vatAmountSum = "0"
+                priceSum = "-600.00"
+                priceWithVatSum = "-738.00"
+                paymentDay = previousMonthLastDay
+                mainAccount = "123"
+                invoiceSendToClient = null
+                invoiceType = "CORRECTION"
+            }
+        }
+
+        val repo = InvoiceRepoImpl()
+        assertEquals("1/${numbering.month}/${numbering.year}", repo.getLastInvoiceNumber())
+        assertEquals(
+            "1/${numbering.month}/${numbering.year}",
+            lastNumberForCurrentNumberingMonth(listOf("1/${numbering.month}/${numbering.year}", "K1/${numbering.month}/${numbering.year}")),
+        )
     }
 }
