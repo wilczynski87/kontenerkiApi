@@ -3,7 +3,6 @@ package com.kontenery.repository.impl
 import com.kontenery.data.dto.IssuedCopy
 import com.kontenery.data.invoice.Invoice
 import com.kontenery.data.utils.now
-import com.kontenery.data.utils.startOfCurrentMonth
 import com.kontenery.model.invoice.InvoiceNumber
 import com.kontenery.repository.InvoiceRepo
 import com.kontenery.repository.entity.AddressEntity
@@ -137,24 +136,11 @@ class InvoiceRepoImpl(): InvoiceRepo {
 
 
     override suspend fun getLastInvoiceNumber(): String? = suspendTransaction {
-        val currentMonth: LocalDate = LocalDate.startOfCurrentMonth()
-        InvoiceEntity.find {
-                InvoiceTable.invoiceDate greaterEq currentMonth
-            }
-            .filter { it.invoiceNumber.substringBefore("/").all(Char::isDigit) }
-            .map { InvoiceNumber.toInvoiceNumber(it.invoiceNumber) }
-            .maxByOrNull { it.number }
-            ?.toInvoiceNumberString()
+        lastNumberForCurrentNumberingMonth(InvoiceEntity.all().map { it.invoiceNumber })
     }
 
     override suspend fun getLastBillNumber(): String? = suspendTransaction {
-        BillEntity.find {
-                BillTable.billDate greaterEq LocalDate.startOfCurrentMonth()
-            }
-            .filter { it.billNumber.substringBefore("/").all(Char::isDigit) }
-            .map { InvoiceNumber.toInvoiceNumber(it.billNumber) }
-            .maxByOrNull { it.number }
-            ?.toInvoiceNumberString()
+        lastNumberForCurrentNumberingMonth(BillEntity.all().map { it.billNumber })
     }
 
     override suspend fun getLastInvoiceForClient(clientId: Long): Invoice? = suspendTransaction {
@@ -234,4 +220,19 @@ class InvoiceRepoImpl(): InvoiceRepo {
         NumberFormat.getInstance(Locale("pl", "PL"))
             .parse(this)?.toDouble()
             ?: error("Nieprawidłowa liczba: $this")
+}
+
+/**
+ * Last issued number for the current numbering month (`n/month/year`).
+ * Uses the month and year in the document number, so a January invoice dated
+ * 31 December still counts after an API restart.
+ */
+internal fun lastNumberForCurrentNumberingMonth(numbers: Iterable<String>): String? {
+    val current = InvoiceNumber(0)
+    return numbers
+        .filter { it.substringBefore("/").all(Char::isDigit) }
+        .mapNotNull { raw -> runCatching { InvoiceNumber.toInvoiceNumber(raw) }.getOrNull() }
+        .filter { it.month == current.month && it.year == current.year }
+        .maxByOrNull { it.number }
+        ?.toInvoiceNumberString()
 }
