@@ -218,6 +218,43 @@ class InvoiceSendSupportTest {
     }
 
     @Test
+    fun `OTHER VAT invoice is saved even when a periodic document already exists for that date`() = runBlocking {
+        val client = com.kontenery.data.Client(id = 5L, isActive = true)
+        val base = sampleVatInvoice()
+        val invoice = base.copy(
+            invoiceNumber = "1/1/2027",
+            invoiceDate = LocalDate(2026, 12, 31),
+            type = com.kontenery.data.utils.InvoiceType.OTHER.name,
+            customer = (base.customer as com.kontenery.data.invoice.Subject.Customer).copy(client = client),
+        )
+        val invoiceService = mockInvoiceService()
+        val ksefService = mockk<KsefService>()
+        coEvery {
+            invoiceService.hasPeriodicDocumentForClient(5L, LocalDate(2026, 12, 31), true)
+        } returns true
+        coEvery { ksefService.sendInvoiceToKsef(invoice) } returns KsefSendInvoiceResponse(
+            sessionReferenceNumber = "sess-other",
+            invoiceReferenceNumber = "inv-ref-other",
+            ksefNumber = "KSeF-OTHER",
+            invoiceNumber = invoice.invoiceNumber,
+            sessionStatus = KsefSessionInvoiceStatusResponse(
+                ksefNumber = "KSeF-OTHER",
+                invoiceNumber = invoice.invoiceNumber,
+                status = KsefStatusInfo(code = 200, description = "OK"),
+                permanentStorageDate = "2027-01-01T10:01:00Z",
+            ),
+        )
+        coEvery { ksefService.persistSessionStatus(any(), any()) } returns Unit
+
+        val saved = saveInvoiceWithOptionalKsef(invoice, invoiceService, ksefService, mutableListOf())
+
+        assertEquals("KSeF-OTHER", saved?.ksefNumber)
+        coVerify(exactly = 0) { invoiceService.hasPeriodicDocumentForClient(any(), any(), any()) }
+        coVerify(exactly = 1) { invoiceService.saveInvoiceWithErrors(true, invoice, any()) }
+        coVerify(exactly = 1) { ksefService.sendInvoiceToKsef(invoice) }
+    }
+
+    @Test
     fun `already persisted invoice found in KSeF is not sent again`() = runBlocking {
         val invoice = sampleVatInvoice()
         val invoiceService = mockInvoiceService()

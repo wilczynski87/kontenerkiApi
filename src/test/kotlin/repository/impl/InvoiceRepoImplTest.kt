@@ -31,14 +31,14 @@ class InvoiceRepoImplTest {
 
         // Create tables
         transaction {
-            SchemaUtils.create(InvoiceTable, Subjects) // Subjects = your seller/customer table
+            SchemaUtils.create(InvoiceTable, BillTable, Subjects) // Subjects = your seller/customer table
         }
     }
 
     @AfterEach
     fun tearDown() {
         transaction {
-            SchemaUtils.drop(InvoiceTable, Subjects)
+            SchemaUtils.drop(BillTable, InvoiceTable, Subjects)
         }
     }
 
@@ -162,6 +162,116 @@ class InvoiceRepoImplTest {
         assertEquals(
             "1/${numbering.month}/${numbering.year}",
             lastNumberForCurrentNumberingMonth(listOf("1/${numbering.month}/${numbering.year}", "K1/${numbering.month}/${numbering.year}")),
+        )
+    }
+
+    @Test
+    fun `last number follows document number month even when dates fall in the other month`() = runBlocking {
+        val numbering = InvoiceNumber(0)
+        val currentMonth = LocalDate.startOfCurrentMonth()
+        val previousMonthLastDay = currentMonth.minus(1, DateTimeUnit.DAY)
+        val previous = currentMonth.minus(1, DateTimeUnit.MONTH)
+
+        transaction {
+            val seller = SubjectEntity.new {
+                name = "Test Seller"
+                type = "SELLER"
+                email = "test@test.pl"
+            }
+            val customer = SubjectEntity.new {
+                name = "Test Customer"
+                type = "CUSTOMER"
+                email = "test@test.pl"
+            }
+
+            // Old rule used invoice_date in the current calendar month and would pick this.
+            InvoiceEntity.new {
+                invoiceNumber = "9/${previous.monthNumber}/${previous.year}"
+                invoiceTitle = "Previous numbering month"
+                invoiceDate = currentMonth
+                this.seller = seller
+                this.customer = customer
+                vatAmountSum = "0"
+                priceSum = "100"
+                priceWithVatSum = "123"
+                paymentDay = currentMonth
+                mainAccount = "123"
+                invoiceSendToClient = null
+            }
+
+            // Current numbering month, dated on the last day of the previous calendar month.
+            InvoiceEntity.new {
+                invoiceNumber = "1/${numbering.month}/${numbering.year}"
+                invoiceTitle = "Faktura VAT"
+                invoiceDate = previousMonthLastDay
+                this.seller = seller
+                this.customer = customer
+                vatAmountSum = "138.00"
+                priceSum = "600.00"
+                priceWithVatSum = "738.00"
+                paymentDay = previousMonthLastDay
+                mainAccount = "123"
+                invoiceSendToClient = null
+                invoiceType = "OTHER"
+            }
+        }
+
+        val repo = InvoiceRepoImpl()
+        assertEquals("1/${numbering.month}/${numbering.year}", repo.getLastInvoiceNumber())
+    }
+
+    @Test
+    fun `last bill number uses numbering month even when bill date is previous month`() = runBlocking {
+        val numbering = InvoiceNumber(0)
+        val currentMonth = LocalDate.startOfCurrentMonth()
+        val previousMonthLastDay = currentMonth.minus(1, DateTimeUnit.DAY)
+        val previous = currentMonth.minus(1, DateTimeUnit.MONTH)
+
+        transaction {
+            val seller = SubjectEntity.new {
+                name = "Test Seller"
+                type = "SELLER"
+                email = "test@test.pl"
+            }
+            val customer = SubjectEntity.new {
+                name = "Test Customer"
+                type = "CUSTOMER"
+                email = "test@test.pl"
+            }
+
+            BillEntity.new {
+                billNumber = "9/${previous.monthNumber}/${previous.year}r"
+                billTitle = "Rachunek"
+                billDate = currentMonth
+                this.seller = seller
+                this.customer = customer
+                priceSum = "100"
+                paymentDay = currentMonth
+                mainAccount = "123"
+            }
+
+            BillEntity.new {
+                billNumber = "1/${numbering.month}/${numbering.year}r"
+                billTitle = "Rachunek"
+                billDate = previousMonthLastDay
+                this.seller = seller
+                this.customer = customer
+                priceSum = "600"
+                paymentDay = previousMonthLastDay
+                mainAccount = "123"
+            }
+        }
+
+        val repo = InvoiceRepoImpl()
+        assertEquals("1/${numbering.month}/${numbering.year}", repo.getLastBillNumber())
+        assertEquals(
+            "1/${numbering.month}/${numbering.year}",
+            lastNumberForCurrentNumberingMonth(
+                listOf(
+                    "1/${numbering.month}/${numbering.year}r",
+                    "9/${previous.monthNumber}/${previous.year}r",
+                ),
+            ),
         )
     }
 }
